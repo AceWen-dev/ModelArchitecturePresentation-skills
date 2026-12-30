@@ -1,0 +1,513 @@
+{
+  "title": "Modern Decoder Transformer Architecture (GQA + RoPE + SwiGLU)",
+  "short_name": "Transformer (LLaMA / GQA)",
+  "short_tag": "Decoder Transformer · GQA + RoPE + SwiGLU",
+  "composite_equation": "Y = (RMSNorm( (B^(N) ∘ ⋯ ∘ B^(1))(W_E[x]; cos, sin) )) W_head ∈ ℝ^{B × L × V}",
+  "symbols": {
+    "B": "Batch size",
+    "L": "Sequence len",
+    "D": "Hidden dim",
+    "H": "Query heads",
+    "H_{kv}": "KV heads",
+    "d_k": "Head dim (D/H)",
+    "D_{ffn}": "SwiGLU dim",
+    "V": "Vocab size"
+  },
+  "algorithm_steps": [
+    "1. Token Embedding: H^(0) = W_E[x] ∈ ℝ^{B × L × D},  x ∈ ℤ^{B × L}",
+    "2. RoPE Tables: cos, sin = RotaryFreqs(L, d_k) ∈ ℝ^{1 × 1 × L × d_k}",
+    "3. Pre-Norm GQA Sublayer: U^(l) = RMSNorm_attn(H^(l-1)) ∈ ℝ^{B × L × D}",
+    "4. Q/K/V Projections: Q ∈ ℝ^{B×H×L×d_k},  K, V ∈ ℝ^{B×H_kv×L×d_k} → RepeatKV → ℝ^{B×H×L×d_k}",
+    "5. Causal Attention & Residual: A^(l) = H^(l-1) + (Softmax(RoPE(Q)RoPE(K)^T / √d_k + M) V) W_O ∈ ℝ^{B × L × D}",
+    "6. Pre-Norm SwiGLU & Residual: H^(l) = A^(l) + (SiLU(RMSNorm(A^(l)) W_gate) ⊙ (RMSNorm(A^(l)) W_up)) W_down ∈ ℝ^{B × L × D}",
+    "7. Readout Logits: Y = RMSNorm_final(H^(N)) W_head ∈ ℝ^{B × L × V}"
+  ],
+  "legend": [
+    { "type": "op", "symbol": "⊕", "label": "Residual Add" },
+    { "type": "op", "symbol": "⊙", "label": "Hadamard Gate" },
+    { "type": "op", "symbol": "⊗", "label": "MatMul" },
+    { "type": "state", "symbol": "trainable", "label": "Trainable" },
+    { "type": "wire", "symbol": "forward", "label": "Forward Flow" },
+    { "type": "wire", "symbol": "stopgrad", "label": "Zoom / Control" }
+  ],
+  "panels": [
+    {
+      "id": "macro",
+      "title": "(a) Macro Backbone",
+      "tag": "ℤ^{B×L} → ℝ^{B×L×V}",
+      "zone_theme": "warm_gray",
+      "wrap_white_card": true,
+      "direction": "TB",
+      "row_gap": 78,
+      "lane_gap": 170,
+      "nodes": [
+        {
+          "id": "t_in",
+          "kind": "io",
+          "role": "io",
+          "row": 0,
+          "lane": 0,
+          "label": "Input Tokens x",
+          "sublabel": "x \\in \\mathbb{Z}^{B \\times L}",
+          "in_shape": "[B, L] (int64)",
+          "out_shape": "[B, L] (int64)",
+          "math_expr": "x \\in \\{0, \\dots, V-1\\}^{B \\times L}"
+        },
+        {
+          "id": "t_emb",
+          "kind": "block",
+          "role": "embed",
+          "trainable": true,
+          "row": 1,
+          "lane": 0,
+          "label": "Token Embedding",
+          "sublabel": "H^{(0)} = W_E[x]",
+          "in_shape": "[B, L]",
+          "out_shape": "[B, L, D]",
+          "math_expr": "H^{(0)}_{b,t,:} = (W_E)_{x_{b,t},:} \\in \\mathbb{R}^{B \\times L \\times D}",
+          "params_expr": "V × D",
+          "code_snippet": "h = self.tok_embeddings(tokens)"
+        },
+        {
+          "id": "t_block",
+          "kind": "block",
+          "role": "backbone",
+          "trainable": true,
+          "row": 2.25,
+          "lane": 0,
+          "label": "Transformer Block",
+          "sublabel": "H^{(\\ell)} = \\mathcal{B}^{(\\ell)}(H^{(\\ell-1)})",
+          "in_shape": "[B, L, D]",
+          "out_shape": "[B, L, D]",
+          "math_expr": "H^{(N)} = (\\mathcal{B}^{(N)} \\circ \\cdots \\circ \\mathcal{B}^{(1)})(H^{(0)}; \\cos, \\sin)",
+          "params_expr": "N × (2D² + 2 D·H_kv·d_k + 3 D·D_ffn + 2D)",
+          "code_snippet": "for layer in self.layers:\n    h = layer(h, cos, sin)"
+        },
+        {
+          "id": "t_fnorm",
+          "kind": "pill",
+          "role": "norm",
+          "row": 3.45,
+          "lane": 0,
+          "label": "Final RMSNorm",
+          "sublabel": "\\hat{H} = \\mathrm{RMSNorm}(H^{(N)})",
+          "in_shape": "[B, L, D]",
+          "out_shape": "[B, L, D]",
+          "math_expr": "\\hat{H} = \\frac{H^{(N)}}{\\sqrt{\\frac{1}{D}\\sum_i (H^{(N)}_i)^2 + \\epsilon}} \\odot \\gamma_f",
+          "params_expr": "D",
+          "code_snippet": "h = self.final_norm(h)"
+        },
+        {
+          "id": "t_head",
+          "kind": "block",
+          "role": "linear",
+          "trainable": true,
+          "row": 4.45,
+          "lane": 0,
+          "label": "LM Head",
+          "sublabel": "Y = \\hat{H} W_{head}",
+          "in_shape": "[B, L, D]",
+          "out_shape": "[B, L, V]",
+          "math_expr": "Y = \\hat{H} W_{\\text{head}} \\in \\mathbb{R}^{B \\times L \\times V}",
+          "params_expr": "D × V",
+          "code_snippet": "return self.lm_head(h)"
+        },
+        {
+          "id": "t_out",
+          "kind": "io",
+          "role": "io",
+          "row": 5.4,
+          "lane": 0,
+          "label": "Logits Y",
+          "sublabel": "Y \\in \\mathbb{R}^{B \\times L \\times V}",
+          "in_shape": "[B, L, V]",
+          "out_shape": "[B, L, V]",
+          "math_expr": "P(x_{t+1} \\mid x_{\\le t}) = \\mathrm{Softmax}(Y_{:, t, :})"
+        }
+      ],
+      "groups": [
+        {
+          "id": "macro_stack_grp",
+          "nodes": ["t_block"],
+          "label": "Decoder",
+          "repeat": "× N",
+          "zone_theme": "mist_blue",
+          "padding": 18
+        }
+      ],
+      "edges": [
+        { "from": "t_in", "to": "t_emb" },
+        { "from": "t_emb", "to": "t_block", "label": "[B, L, D]", "label_pos": 0.24 },
+        { "from": "t_block", "to": "t_fnorm", "label": "[B, L, D]", "label_pos": 0.76 },
+        { "from": "t_fnorm", "to": "t_head" },
+        { "from": "t_head", "to": "t_out", "label": "[B, L, V]" }
+      ]
+    },
+    {
+      "id": "meso",
+      "title": "(b) Pre-Norm Transformer Block",
+      "tag": "Residual + SwiGLU",
+      "zone_theme": "mist_blue",
+      "wrap_white_card": true,
+      "direction": "TB",
+      "row_gap": 70,
+      "lane_gap": 168,
+      "nodes": [
+        {
+          "id": "b_in",
+          "kind": "io",
+          "role": "io",
+          "row": 0,
+          "lane": 0,
+          "label": "Input H^{(\\ell-1)}",
+          "sublabel": "\\mathbb{R}^{B \\times L \\times D}",
+          "in_shape": "[B, L, D]",
+          "out_shape": "[B, L, D]"
+        },
+        {
+          "id": "b_j1",
+          "kind": "junction",
+          "role": "op",
+          "row": 0.62,
+          "lane": 0
+        },
+        {
+          "id": "b_norm1",
+          "kind": "pill",
+          "role": "norm",
+          "row": 1.25,
+          "lane": 0,
+          "label": "Attn RMSNorm",
+          "in_shape": "[B, L, D]",
+          "out_shape": "[B, L, D]",
+          "math_expr": "U^{(\\ell)} = \\mathrm{RMSNorm}(H^{(\\ell-1)}; \\gamma_{\\text{attn}})",
+          "params_expr": "D",
+          "code_snippet": "self.attn_norm(h)"
+        },
+        {
+          "id": "b_gqa",
+          "kind": "block",
+          "role": "attention",
+          "trainable": true,
+          "row": 2.2,
+          "lane": 0,
+          "label": "Grouped-Query Attn",
+          "sublabel": "\\mathrm{GQA}(U^{(\\ell)}, \\cos, \\sin)",
+          "in_shape": "[B, L, D]",
+          "out_shape": "[B, L, D]",
+          "math_expr": "\\mathrm{GQA}(U^{(\\ell)}) = \\mathrm{Concat}(\\mathrm{head}_1, \\dots, \\mathrm{head}_H) W_O",
+          "params_expr": "2 D² + 2 D·H_kv·d_k",
+          "code_snippet": "self.attn(self.attn_norm(h), cos, sin)"
+        },
+        {
+          "id": "b_add1",
+          "kind": "op",
+          "role": "op",
+          "row": 3.1,
+          "lane": 0,
+          "label": "⊕",
+          "in_shape": "[B, L, D] + [B, L, D]",
+          "out_shape": "[B, L, D]",
+          "math_expr": "A^{(\\ell)} = H^{(\\ell-1)} + \\mathrm{GQA}(\\mathrm{RMSNorm}(H^{(\\ell-1)}))",
+          "code_snippet": "h = h + self.attn(self.attn_norm(h), cos, sin)"
+        },
+        {
+          "id": "b_j2",
+          "kind": "junction",
+          "role": "op",
+          "row": 3.65,
+          "lane": 0
+        },
+        {
+          "id": "b_norm2",
+          "kind": "pill",
+          "role": "norm",
+          "row": 4.25,
+          "lane": 0,
+          "label": "FFN RMSNorm",
+          "in_shape": "[B, L, D]",
+          "out_shape": "[B, L, D]",
+          "math_expr": "M^{(\\ell)} = \\mathrm{RMSNorm}(A^{(\\ell)}; \\gamma_{\\text{ffn}})",
+          "params_expr": "D",
+          "code_snippet": "self.ffn_norm(h)"
+        },
+        {
+          "id": "b_j_ffn",
+          "kind": "junction",
+          "role": "op",
+          "row": 4.82,
+          "lane": 0
+        },
+        {
+          "id": "b_gate",
+          "kind": "block",
+          "role": "activation",
+          "row": 5.65,
+          "lane": -0.58,
+          "label": "Gate + SiLU",
+          "sublabel": "\\sigma(M W_{gate})",
+          "in_shape": "[B, L, D]",
+          "out_shape": "[B, L, D_ffn]",
+          "math_expr": "G = \\mathrm{SiLU}(M^{(\\ell)} W_{\\text{gate}})",
+          "params_expr": "D × D_ffn",
+          "code_snippet": "F.silu(self.gate_proj(x))"
+        },
+        {
+          "id": "b_up",
+          "kind": "block",
+          "role": "linear",
+          "row": 5.65,
+          "lane": 0.58,
+          "label": "Up Proj",
+          "sublabel": "M W_{up}",
+          "in_shape": "[B, L, D]",
+          "out_shape": "[B, L, D_ffn]",
+          "math_expr": "P = M^{(\\ell)} W_{\\text{up}}",
+          "params_expr": "D × D_ffn",
+          "code_snippet": "self.up_proj(x)"
+        },
+        {
+          "id": "b_mul",
+          "kind": "op",
+          "role": "op",
+          "row": 6.52,
+          "lane": 0,
+          "label": "⊙",
+          "in_shape": "[B, L, D_ffn] ⊙ [B, L, D_ffn]",
+          "out_shape": "[B, L, D_ffn]",
+          "math_expr": "Z = \\mathrm{SiLU}(M W_{\\text{gate}}) \\odot (M W_{\\text{up}})",
+          "code_snippet": "gated = F.silu(self.gate_proj(x)) * self.up_proj(x)"
+        },
+        {
+          "id": "b_down",
+          "kind": "block",
+          "role": "linear",
+          "row": 7.38,
+          "lane": 0,
+          "label": "Down Proj",
+          "sublabel": "Z W_{down}",
+          "in_shape": "[B, L, D_ffn]",
+          "out_shape": "[B, L, D]",
+          "math_expr": "F^{(\\ell)} = Z W_{\\text{down}}",
+          "params_expr": "D_ffn × D",
+          "code_snippet": "self.down_proj(gated)"
+        },
+        {
+          "id": "b_add2",
+          "kind": "op",
+          "role": "op",
+          "row": 8.28,
+          "lane": 0,
+          "label": "⊕",
+          "in_shape": "[B, L, D] + [B, L, D]",
+          "out_shape": "[B, L, D]",
+          "math_expr": "H^{(\\ell)} = A^{(\\ell)} + \\mathrm{SwiGLU}(\\mathrm{RMSNorm}(A^{(\\ell)}))",
+          "code_snippet": "h = h + self.ffn(self.ffn_norm(h))"
+        },
+        {
+          "id": "b_out",
+          "kind": "io",
+          "role": "io",
+          "row": 9.1,
+          "lane": 0,
+          "label": "Output H^{(\\ell)}",
+          "sublabel": "\\mathbb{R}^{B \\times L \\times D}",
+          "in_shape": "[B, L, D]",
+          "out_shape": "[B, L, D]"
+        }
+      ],
+      "groups": [
+        {
+          "id": "swiglu_grp",
+          "nodes": ["b_gate", "b_up", "b_mul", "b_down"],
+          "label": "SwiGLU FFN",
+          "zone_theme": "warm_gray",
+          "padding": 14
+        }
+      ],
+      "edges": [
+        { "from": "b_in", "to": "b_j1" },
+        { "from": "b_j1", "to": "b_norm1" },
+        { "from": "b_j1", "to": "b_add1", "via_lane": -1.18, "label": "Residual" },
+        { "from": "b_norm1", "to": "b_gqa" },
+        { "from": "b_gqa", "to": "b_add1" },
+        { "from": "b_add1", "to": "b_j2" },
+        { "from": "b_j2", "to": "b_norm2" },
+        { "from": "b_j2", "to": "b_add2", "via_lane": -1.18, "label": "Residual" },
+        { "from": "b_norm2", "to": "b_j_ffn" },
+        { "from": "b_j_ffn", "to": "b_gate" },
+        { "from": "b_j_ffn", "to": "b_up" },
+        { "from": "b_gate", "to": "b_mul" },
+        { "from": "b_up", "to": "b_mul" },
+        { "from": "b_mul", "to": "b_down", "label": "[B, L, D_{ffn}]" },
+        { "from": "b_down", "to": "b_add2" },
+        { "from": "b_add2", "to": "b_out" }
+      ]
+    },
+    {
+      "id": "micro",
+      "title": "(c) Grouped-Query Attention",
+      "tag": "RoPE + KV Sharing",
+      "zone_theme": "lilac",
+      "wrap_white_card": true,
+      "direction": "TB",
+      "row_gap": 74,
+      "lane_gap": 158,
+      "nodes": [
+        {
+          "id": "g_in",
+          "kind": "io",
+          "role": "io",
+          "row": 0,
+          "lane": 0,
+          "label": "Normalized U",
+          "sublabel": "U \\in \\mathbb{R}^{B \\times L \\times D}",
+          "in_shape": "[B, L, D]",
+          "out_shape": "[B, L, D]"
+        },
+        {
+          "id": "g_split",
+          "kind": "junction",
+          "role": "op",
+          "row": 0.65,
+          "lane": 0
+        },
+        {
+          "id": "g_q",
+          "kind": "block",
+          "role": "linear",
+          "row": 1.4,
+          "lane": -1,
+          "label": "Q Proj + View",
+          "sublabel": "[B, H, L, d_k]",
+          "in_shape": "[B, L, D]",
+          "out_shape": "[B, H, L, d_k]",
+          "math_expr": "Q = \\mathrm{Transpose}_{1,2}(\\mathrm{View}(U W_Q))",
+          "params_expr": "D × (H · d_k)",
+          "code_snippet": "q = self.q_proj(x).view(bsz, seq_len, self.n_heads, self.head_dim).transpose(1, 2)"
+        },
+        {
+          "id": "g_k",
+          "kind": "block",
+          "role": "linear",
+          "row": 1.4,
+          "lane": 0,
+          "label": "K Proj + View",
+          "sublabel": "[B, H_{kv}, L, d_k]",
+          "in_shape": "[B, L, D]",
+          "out_shape": "[B, H_kv, L, d_k]",
+          "math_expr": "K = \\mathrm{Transpose}_{1,2}(\\mathrm{View}(U W_K))",
+          "params_expr": "D × (H_kv · d_k)",
+          "code_snippet": "k = self.k_proj(x).view(bsz, seq_len, self.n_kv_heads, self.head_dim).transpose(1, 2)"
+        },
+        {
+          "id": "g_v",
+          "kind": "block",
+          "role": "linear",
+          "row": 1.4,
+          "lane": 1,
+          "label": "V Proj + View",
+          "sublabel": "[B, H_{kv}, L, d_k]",
+          "in_shape": "[B, L, D]",
+          "out_shape": "[B, H_kv, L, d_k]",
+          "math_expr": "V = \\mathrm{Transpose}_{1,2}(\\mathrm{View}(U W_V))",
+          "params_expr": "D × (H_kv · d_k)",
+          "code_snippet": "v = self.v_proj(x).view(bsz, seq_len, self.n_kv_heads, self.head_dim).transpose(1, 2)"
+        },
+        {
+          "id": "g_rope_q",
+          "kind": "pill",
+          "role": "attention",
+          "row": 2.38,
+          "lane": -1,
+          "label": "RoPE (cos, sin)",
+          "in_shape": "[B, H, L, d_k]",
+          "out_shape": "[B, H, L, d_k]",
+          "math_expr": "\\tilde{Q} = Q \\odot \\cos\\Theta + \\mathrm{RotHalf}(Q) \\odot \\sin\\Theta",
+          "code_snippet": "q_rot = (q * cos) + (rotate_half(q) * sin)"
+        },
+        {
+          "id": "g_rope_k",
+          "kind": "pill",
+          "role": "attention",
+          "row": 2.38,
+          "lane": 0,
+          "label": "RoPE + RepeatKV",
+          "in_shape": "[B, H_kv, L, d_k]",
+          "out_shape": "[B, H, L, d_k]",
+          "math_expr": "\\tilde{K} = \\mathrm{Repeat}_{H / H_{kv}}(\\mathrm{RoPE}(K))",
+          "code_snippet": "k = k.repeat_interleave(self.n_rep, dim=1)"
+        },
+        {
+          "id": "g_rep_v",
+          "kind": "pill",
+          "role": "memory",
+          "row": 2.38,
+          "lane": 1,
+          "label": "RepeatKV (× H/H_{kv})",
+          "in_shape": "[B, H_kv, L, d_k]",
+          "out_shape": "[B, H, L, d_k]",
+          "math_expr": "\\tilde{V} = \\mathrm{Repeat}_{H / H_{kv}}(V)",
+          "code_snippet": "v = v.repeat_interleave(self.n_rep, dim=1)"
+        },
+        {
+          "id": "g_qk",
+          "kind": "block",
+          "role": "attention",
+          "row": 3.45,
+          "lane": -0.5,
+          "label": "Scaled QK^T + Mask",
+          "sublabel": "\\mathrm{Softmax}(\\tilde{Q}\\tilde{K}^T / \\sqrt{d_k} + M)",
+          "in_shape": "[B, H, L, d_k] × [B, H, d_k, L]",
+          "out_shape": "[B, H, L, L]",
+          "math_expr": "P = \\mathrm{Softmax}(\\tilde{Q}\\tilde{K}^\\top / \\sqrt{d_k} + M_{\\text{causal}})",
+          "code_snippet": "scores = (q @ k.transpose(-2, -1)) / math.sqrt(self.head_dim)\nattn_weights = F.softmax(scores.masked_fill(causal_mask, float('-inf')), dim=-1)"
+        },
+        {
+          "id": "g_pv",
+          "kind": "op",
+          "role": "op",
+          "row": 4.45,
+          "lane": 0,
+          "label": "⊗",
+          "in_shape": "[B, H, L, L] × [B, H, L, d_k]",
+          "out_shape": "[B, H, L, d_k]",
+          "math_expr": "O_{\\text{heads}} = P \\tilde{V}",
+          "code_snippet": "out = attn_weights @ v"
+        },
+        {
+          "id": "g_outproj",
+          "kind": "block",
+          "role": "linear",
+          "row": 5.4,
+          "lane": 0,
+          "label": "Merge Heads & W_O",
+          "sublabel": "[B, L, H\\cdot d_k] \\to [B, L, D]",
+          "in_shape": "[B, H, L, d_k]",
+          "out_shape": "[B, L, D]",
+          "math_expr": "O = \\mathrm{Reshape}(O_{\\text{heads}}^\\top) W_O",
+          "params_expr": "(H · d_k) × D",
+          "code_snippet": "out = out.transpose(1, 2).contiguous().view(bsz, seq_len, -1)\nreturn self.o_proj(out)"
+        }
+      ],
+      "edges": [
+        { "from": "g_in", "to": "g_split" },
+        { "from": "g_split", "to": "g_q" },
+        { "from": "g_split", "to": "g_k" },
+        { "from": "g_split", "to": "g_v" },
+        { "from": "g_q", "to": "g_rope_q" },
+        { "from": "g_k", "to": "g_rope_k" },
+        { "from": "g_v", "to": "g_rep_v" },
+        { "from": "g_rope_q", "to": "g_qk" },
+        { "from": "g_rope_k", "to": "g_qk" },
+        { "from": "g_qk", "to": "g_pv", "label": "[B, H, L, L]" },
+        { "from": "g_rep_v", "to": "g_pv", "label": "[B, H, L, d_k]", "label_segment": 0 },
+        { "from": "g_pv", "to": "g_outproj" }
+      ]
+    }
+  ],
+  "callouts": [
+    { "from_group": "macro_stack_grp", "to_panel": "meso" },
+    { "from_node": "b_gqa", "to_panel": "micro" }
+  ]
+}

@@ -1,0 +1,125 @@
+% Auto-generated from ArchIR by paper-arch-figure/scripts/render_tikz.py
+\documentclass[tikz,border=10pt]{standalone}
+\usepackage{amsmath,amssymb}
+\usetikzlibrary{arrows.meta,positioning,fit,backgrounds,calc,shapes.misc}
+\definecolor{ioFill}{HTML}{F8FAFC}\definecolor{ioDraw}{HTML}{475569}
+\definecolor{embedFill}{HTML}{EEF2FF}\definecolor{embedDraw}{HTML}{4F46E5}
+\definecolor{backboneFill}{HTML}{DBEAFE}\definecolor{backboneDraw}{HTML}{1D4ED8}
+\definecolor{linearFill}{HTML}{E0F2FE}\definecolor{linearDraw}{HTML}{0284C7}
+\definecolor{normFill}{HTML}{FEF3C7}\definecolor{normDraw}{HTML}{D97706}
+\definecolor{attentionFill}{HTML}{F3E8FF}\definecolor{attentionDraw}{HTML}{7E22CE}
+\definecolor{ssmFill}{HTML}{CCFBF1}\definecolor{ssmDraw}{HTML}{0F766E}
+\definecolor{convFill}{HTML}{FFEDD5}\definecolor{convDraw}{HTML}{EA580C}
+\definecolor{activationFill}{HTML}{FCE7F3}\definecolor{activationDraw}{HTML}{DB2777}
+\definecolor{neutralFill}{HTML}{F1F5F9}\definecolor{neutralDraw}{HTML}{64748B}
+
+\tikzset{
+  archblock/.style={rectangle, rounded corners=4pt, minimum width=3.0cm, minimum height=0.85cm, align=center, font=\sffamily\footnotesize, line width=0.85pt},
+  archpill/.style={rounded rectangle, minimum width=2.1cm, minimum height=0.65cm, align=center, font=\sffamily\scriptsize, line width=0.8pt},
+  archio/.style={rectangle, rounded corners=3pt, dashed, minimum width=2.9cm, minimum height=0.78cm, align=center, font=\sffamily\footnotesize, fill=ioFill, draw=ioDraw, line width=0.8pt},
+  archop/.style={circle, minimum size=0.66cm, inner sep=0pt, align=center, font=\bfseries\small, fill=white, draw=ioDraw, line width=0.9pt},
+  archjunc/.style={circle, fill=ioDraw, minimum size=3.5pt, inner sep=0pt},
+  archenge/.style={-{Latex[length=2.3mm,width=1.7mm]}, line width=0.85pt, draw=ioDraw, rounded corners=3pt},
+  role_io/.style={fill=ioFill, draw=ioDraw},
+  role_embed/.style={fill=embedFill, draw=embedDraw},
+  role_backbone/.style={fill=backboneFill, draw=backboneDraw},
+  role_linear/.style={fill=linearFill, draw=linearDraw},
+  role_norm/.style={fill=normFill, draw=normDraw},
+  role_attention/.style={fill=attentionFill, draw=attentionDraw},
+  role_ssm/.style={fill=ssmFill, draw=ssmDraw},
+  role_conv/.style={fill=convFill, draw=convDraw},
+  role_activation/.style={fill=activationFill, draw=activationDraw},
+  role_memory/.style={fill=ssmFill, draw=ssmDraw},
+  role_loss/.style={fill=activationFill, draw=activationDraw},
+  role_op/.style={fill=white, draw=ioDraw},
+  role_neutral/.style={fill=neutralFill, draw=neutralDraw}
+}
+\begin{document}
+\begin{tikzpicture}
+
+  % --- Panel: (a) Macro Backbone ---
+  \node[archio] (t_in) at (0.00, -0.00) {\textbf{Input Tokens x}\\[-1pt]{\scriptsize $x \in \mathbb{Z}^{B \times L}$}};
+  \node[archblock, role_embed] (t_emb) at (0.00, -1.79) {\textbf{Token Embedding}\\[-1pt]{\scriptsize $H^{(0)} = W_E[x]$}};
+  \node[archblock, role_backbone] (t_block) at (0.00, -3.76) {\textbf{Transformer Block}\\[-1pt]{\scriptsize $H^{(\ell)} = \mathcal{B}^{(\ell)}(H^{(\ell-1)})$}};
+  \node[archpill, role_norm] (t_fnorm) at (0.00, -5.73) {\textbf{Final RMSNorm}\\[-1pt]{\scriptsize $\gamma_f \odot x / \mathrm{RMS}(x)$}};
+  \node[archblock, role_linear] (t_head) at (0.00, -7.44) {\textbf{LM Linear Head}\\[-1pt]{\scriptsize $Y = \hat{H} W_{head}$}};
+  \node[archio] (t_out) at (0.00, -9.14) {\textbf{Output Logits Y}\\[-1pt]{\scriptsize $Y \in \mathbb{R}^{B \times L \times V}$}};
+  \begin{scope}[on background layer]
+    \node[draw=neutralDraw, dashed, rounded corners=6pt, fill=neutralFill!45, inner sep=9pt, fit=(t_block), label={[font=\sffamily\scriptsize\bfseries, anchor=north west]north west:Decoder $\times$ N}] (macro_stack_grp) {};
+  \end{scope}
+  \draw[archenge] (t_in) -- (t_emb);
+  \draw[archenge] (t_emb) -- node[midway, fill=white, inner sep=1.5pt, font=\scriptsize] {[B, L, D]} (t_block);
+  \draw[archenge] (t_block) -- node[midway, fill=white, inner sep=1.5pt, font=\scriptsize] {[B, L, D]} (t_fnorm);
+  \draw[archenge] (t_fnorm) -- (t_head);
+  \draw[archenge] (t_head) -- node[midway, fill=white, inner sep=1.5pt, font=\scriptsize] {[B, L, V]} (t_out);
+  \begin{scope}[on background layer]
+    \node[draw=ioDraw!45, rounded corners=8pt, inner sep=14pt, fit=(t_in) (t_emb) (t_block) (t_fnorm) (t_head) (t_out), label={[font=\sffamily\small\bfseries]above:(a) Macro Backbone}] (panel_macro) {};
+  \end{scope}
+
+  % --- Panel: (b) Pre-Norm Transformer Block ---
+  \node[archio] (b_in) at (9.26, -0.00) {\textbf{$Block Input H^{(l-1)}$}\\[-1pt]{\scriptsize $\mathbb{R}^{B \times L \times D}$}};
+  \node[archjunc] (b_j1) at (9.26, -1.03) {};
+  \node[archpill, role_norm] (b_norm1) at (9.26, -2.06) {\textbf{Attn RMSNorm}};
+  \node[archblock, role_attention] (b_gqa) at (9.26, -3.56) {\textbf{Grouped-Query Attn}\\[-1pt]{\scriptsize $\mathrm{GQA}(U^{(l)}, \cos, \sin)$}};
+  \node[archop] (b_add1) at (9.26, -4.99) {$\oplus$};
+  \node[archjunc] (b_j2) at (9.26, -5.86) {};
+  \node[archpill, role_norm] (b_norm2) at (9.26, -6.81) {\textbf{FFN RMSNorm}};
+  \node[archjunc] (b_j_ffn) at (9.26, -7.68) {};
+  \node[archblock, role_activation] (b_gate) at (7.00, -8.95) {\textbf{Gate + SiLU}\\[-1pt]{\scriptsize $\sigma(M W_{gate})$}};
+  \node[archblock, role_linear] (b_up) at (11.51, -8.95) {\textbf{Up Proj}\\[-1pt]{\scriptsize $M W_{up}$}};
+  \node[archop] (b_mul) at (9.26, -10.37) {$\odot$};
+  \node[archblock, role_linear] (b_down) at (9.26, -11.72) {\textbf{Down Proj}\\[-1pt]{\scriptsize $Z W_{down}$}};
+  \node[archop] (b_add2) at (9.26, -13.14) {$\oplus$};
+  \node[archio] (b_out) at (9.26, -14.49) {\textbf{$Block Output H^{(l)}$}\\[-1pt]{\scriptsize $\mathbb{R}^{B \times L \times D}$}};
+  \begin{scope}[on background layer]
+    \node[draw=neutralDraw, dashed, rounded corners=6pt, fill=neutralFill!45, inner sep=9pt, fit=(b_gate) (b_up) (b_mul) (b_down), label={[font=\sffamily\scriptsize\bfseries, anchor=north west]north west:SwiGLU FFN}] (swiglu_grp) {};
+  \end{scope}
+  \draw[archenge, -] (b_in) -- (b_j1);
+  \draw[archenge] (b_j1) -- (b_norm1);
+  \draw[archenge] (b_j1) -- (13.84, 0 |- b_j1) -- (13.84, 0 |- b_add1) node[midway, fill=white, inner sep=1.5pt, font=\scriptsize] {Residual} -- (b_add1);
+  \draw[archenge] (b_norm1) -- (b_gqa);
+  \draw[archenge] (b_gqa) -- (b_add1);
+  \draw[archenge, -] (b_add1) -- (b_j2);
+  \draw[archenge] (b_j2) -- (b_norm2);
+  \draw[archenge] (b_j2) -- (13.84, 0 |- b_j2) -- (13.84, 0 |- b_add2) node[midway, fill=white, inner sep=1.5pt, font=\scriptsize] {Residual} -- (b_add2);
+  \draw[archenge, -] (b_norm2) -- (b_j_ffn);
+  \draw[archenge] (b_j_ffn) -| (b_gate);
+  \draw[archenge] (b_j_ffn) -| (b_up);
+  \draw[archenge] (b_gate) |- (b_mul);
+  \draw[archenge] (b_up) |- (b_mul);
+  \draw[archenge] (b_mul) -- node[midway, fill=white, inner sep=1.5pt, font=\scriptsize] {$[B, L, D_{ffn}]$} (b_down);
+  \draw[archenge] (b_down) -- (b_add2);
+  \draw[archenge] (b_add2) -- (b_out);
+  \begin{scope}[on background layer]
+    \node[draw=ioDraw!45, rounded corners=8pt, inner sep=14pt, fit=(b_in) (b_j1) (b_norm1) (b_gqa) (b_add1) (b_j2) (b_norm2) (b_j_ffn) (b_gate) (b_up) (b_mul) (b_down) (b_add2) (b_out), label={[font=\sffamily\small\bfseries]above:(b) Pre-Norm Transformer Block}] (panel_meso) {};
+  \end{scope}
+
+  % --- Panel: (c) Grouped-Query Attention (GQA) ---
+  \node[archio] (g_in) at (22.24, -0.00) {\textbf{Normalized Input U}\\[-1pt]{\scriptsize $U \in \mathbb{R}^{B \times L \times D}$}};
+  \node[archjunc] (g_split) at (22.24, -1.08) {};
+  \node[archblock, role_linear] (g_q) at (18.51, -2.33) {\textbf{Q Linear + View}\\[-1pt]{\scriptsize [B, H, L, d\_k]}};
+  \node[archblock, role_linear] (g_k) at (22.24, -2.33) {\textbf{K Linear + View}\\[-1pt]{\scriptsize $[B, H_{kv}, L, d_k]$}};
+  \node[archblock, role_linear] (g_v) at (25.98, -2.33) {\textbf{V Linear + View}\\[-1pt]{\scriptsize $[B, H_{kv}, L, d_k]$}};
+  \node[archpill, role_attention] (g_rope_q) at (18.51, -4.00) {\textbf{RoPE (cos, sin)}};
+  \node[archpill, role_attention] (g_rope_k) at (22.24, -4.00) {\textbf{RoPE + RepeatKV}};
+  \node[archpill, role_memory] (g_rep_v) at (25.98, -4.00) {\textbf{$RepeatKV (× H/H_{kv})$}};
+  \node[archblock, role_attention] (g_qk) at (20.38, -5.83) {\textbf{Scaled QK^T + Mask}\\[-1pt]{\scriptsize \mathrm{Softmax}(\tilde{Q}\tilde{K}^T / \sqrt{d\_k} + M)}};
+  \node[archop] (g_pv) at (22.24, -7.50) {$\otimes$};
+  \node[archblock, role_linear] (g_outproj) at (22.24, -9.08) {\textbf{Merge Heads \& W\_O}\\[-1pt]{\scriptsize [B, L, H\cdot d\_k] \to [B, L, D]}};
+  \draw[archenge, -] (g_in) -- (g_split);
+  \draw[archenge] (g_split) -| (g_q);
+  \draw[archenge] (g_split) -- (g_k);
+  \draw[archenge] (g_split) -| (g_v);
+  \draw[archenge] (g_q) -- (g_rope_q);
+  \draw[archenge] (g_k) -- (g_rope_k);
+  \draw[archenge] (g_v) -- (g_rep_v);
+  \draw[archenge] (g_rope_q) |- (g_qk);
+  \draw[archenge] (g_rope_k) |- (g_qk);
+  \draw[archenge] (g_qk) |- node[midway, fill=white, inner sep=1.5pt, font=\scriptsize] {[B, H, L, L]} (g_pv);
+  \draw[archenge] (g_rep_v) |- node[midway, fill=white, inner sep=1.5pt, font=\scriptsize] {[B, H, L, d\_k]} (g_pv);
+  \draw[archenge] (g_pv) -- (g_outproj);
+  \begin{scope}[on background layer]
+    \node[draw=ioDraw!45, rounded corners=8pt, inner sep=14pt, fit=(g_in) (g_split) (g_q) (g_k) (g_v) (g_rope_q) (g_rope_k) (g_rep_v) (g_qk) (g_pv) (g_outproj), label={[font=\sffamily\small\bfseries]above:(c) Grouped-Query Attention (GQA)}] (panel_micro) {};
+  \end{scope}
+\end{tikzpicture}
+\end{document}

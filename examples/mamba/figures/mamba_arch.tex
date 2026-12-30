@@ -1,0 +1,116 @@
+% Auto-generated from ArchIR by paper-arch-figure/scripts/render_tikz.py
+\documentclass[tikz,border=10pt]{standalone}
+\usepackage{amsmath,amssymb}
+\usetikzlibrary{arrows.meta,positioning,fit,backgrounds,calc,shapes.misc}
+\definecolor{ioFill}{HTML}{F8FAFC}\definecolor{ioDraw}{HTML}{475569}
+\definecolor{embedFill}{HTML}{EEF2FF}\definecolor{embedDraw}{HTML}{4F46E5}
+\definecolor{backboneFill}{HTML}{DBEAFE}\definecolor{backboneDraw}{HTML}{1D4ED8}
+\definecolor{linearFill}{HTML}{E0F2FE}\definecolor{linearDraw}{HTML}{0284C7}
+\definecolor{normFill}{HTML}{FEF3C7}\definecolor{normDraw}{HTML}{D97706}
+\definecolor{attentionFill}{HTML}{F3E8FF}\definecolor{attentionDraw}{HTML}{7E22CE}
+\definecolor{ssmFill}{HTML}{CCFBF1}\definecolor{ssmDraw}{HTML}{0F766E}
+\definecolor{convFill}{HTML}{FFEDD5}\definecolor{convDraw}{HTML}{EA580C}
+\definecolor{activationFill}{HTML}{FCE7F3}\definecolor{activationDraw}{HTML}{DB2777}
+\definecolor{neutralFill}{HTML}{F1F5F9}\definecolor{neutralDraw}{HTML}{64748B}
+
+\tikzset{
+  archblock/.style={rectangle, rounded corners=4pt, minimum width=3.0cm, minimum height=0.85cm, align=center, font=\sffamily\footnotesize, line width=0.85pt},
+  archpill/.style={rounded rectangle, minimum width=2.1cm, minimum height=0.65cm, align=center, font=\sffamily\scriptsize, line width=0.8pt},
+  archio/.style={rectangle, rounded corners=3pt, dashed, minimum width=2.9cm, minimum height=0.78cm, align=center, font=\sffamily\footnotesize, fill=ioFill, draw=ioDraw, line width=0.8pt},
+  archop/.style={circle, minimum size=0.66cm, inner sep=0pt, align=center, font=\bfseries\small, fill=white, draw=ioDraw, line width=0.9pt},
+  archjunc/.style={circle, fill=ioDraw, minimum size=3.5pt, inner sep=0pt},
+  archenge/.style={-{Latex[length=2.3mm,width=1.7mm]}, line width=0.85pt, draw=ioDraw, rounded corners=3pt},
+  role_io/.style={fill=ioFill, draw=ioDraw},
+  role_embed/.style={fill=embedFill, draw=embedDraw},
+  role_backbone/.style={fill=backboneFill, draw=backboneDraw},
+  role_linear/.style={fill=linearFill, draw=linearDraw},
+  role_norm/.style={fill=normFill, draw=normDraw},
+  role_attention/.style={fill=attentionFill, draw=attentionDraw},
+  role_ssm/.style={fill=ssmFill, draw=ssmDraw},
+  role_conv/.style={fill=convFill, draw=convDraw},
+  role_activation/.style={fill=activationFill, draw=activationDraw},
+  role_memory/.style={fill=ssmFill, draw=ssmDraw},
+  role_loss/.style={fill=activationFill, draw=activationDraw},
+  role_op/.style={fill=white, draw=ioDraw},
+  role_neutral/.style={fill=neutralFill, draw=neutralDraw}
+}
+\begin{document}
+\begin{tikzpicture}
+
+  % --- Panel: (a) Macro Backbone ---
+  \node[archio] (m_in) at (0.00, -0.00) {\textbf{Input Tokens x}\\[-1pt]{\scriptsize $x \in \mathbb{Z}^{B \times L}$}};
+  \node[archblock, role_embed] (m_emb) at (0.00, -1.79) {\textbf{Token Embedding}\\[-1pt]{\scriptsize $H^{(0)} = W_E[x]$}};
+  \node[archblock, role_backbone] (m_layer) at (0.00, -3.76) {\textbf{Residual Mamba Layer}\\[-1pt]{\scriptsize $H^{(\ell)} = H^{(\ell-1)} + \mathrm{Mamba}(\mathrm{Norm}(H^{(\ell-1)}))$}};
+  \node[archpill, role_norm] (m_fnorm) at (0.00, -5.73) {\textbf{Final RMSNorm}\\[-1pt]{\scriptsize $\gamma_f \odot x / \mathrm{RMS}(x)$}};
+  \node[archblock, role_linear] (m_head) at (0.00, -7.44) {\textbf{LM Linear Head}\\[-1pt]{\scriptsize $Y = \hat{H} W_{head}$}};
+  \node[archio] (m_out) at (0.00, -9.14) {\textbf{Output Logits Y}\\[-1pt]{\scriptsize $Y \in \mathbb{R}^{B \times L \times V}$}};
+  \begin{scope}[on background layer]
+    \node[draw=neutralDraw, dashed, rounded corners=6pt, fill=neutralFill!45, inner sep=9pt, fit=(m_layer), label={[font=\sffamily\scriptsize\bfseries, anchor=north west]north west:SSM Stack $× L_{layers}$}] (mamba_stack_grp) {};
+  \end{scope}
+  \draw[archenge] (m_in) -- (m_emb);
+  \draw[archenge] (m_emb) -- node[midway, fill=white, inner sep=1.5pt, font=\scriptsize] {[B, L, D]} (m_layer);
+  \draw[archenge] (m_layer) -- node[midway, fill=white, inner sep=1.5pt, font=\scriptsize] {[B, L, D]} (m_fnorm);
+  \draw[archenge] (m_fnorm) -- (m_head);
+  \draw[archenge] (m_head) -- node[midway, fill=white, inner sep=1.5pt, font=\scriptsize] {[B, L, V]} (m_out);
+  \begin{scope}[on background layer]
+    \node[draw=ioDraw!45, rounded corners=8pt, inner sep=14pt, fit=(m_in) (m_emb) (m_layer) (m_fnorm) (m_head) (m_out), label={[font=\sffamily\small\bfseries]above:(a) Macro Backbone}] (panel_m_macro) {};
+  \end{scope}
+
+  % --- Panel: (b) Gated Mamba Block ---
+  \node[archio] (mb_in) at (9.10, -0.00) {\textbf{$Layer Input H^{(l-1)}$}\\[-1pt]{\scriptsize $\mathbb{R}^{B \times L \times D}$}};
+  \node[archjunc] (mb_jres) at (9.10, -1.01) {};
+  \node[archpill, role_norm] (mb_norm) at (9.10, -2.03) {\textbf{Pre-RMSNorm}};
+  \node[archblock, role_linear] (mb_inproj) at (9.10, -3.49) {\textbf{In Projection + Chunk}\\[-1pt]{\scriptsize D \to 2E \implies (u, z)}};
+  \node[archjunc] (mb_jsplit) at (9.10, -4.63) {};
+  \node[archblock, role_conv] (mb_conv) at (7.00, -5.85) {\textbf{Causal DW-Conv1D}\\[-1pt]{\scriptsize k=4, \text{groups}=E, [:, :L]}};
+  \node[archpill, role_activation] (mb_silu_x) at (7.00, -7.31) {\textbf{SiLU ($\sigma$)}};
+  \node[archblock, role_ssm] (mb_ssm) at (7.00, -8.94) {\textbf{Selective SSM (S6)}\\[-1pt]{\scriptsize y = \mathrm{Scan}(x; \Delta(x), B(x), C(x))}};
+  \node[archpill, role_activation] (mb_silu_z) at (11.45, -7.31) {\textbf{Gate SiLU(z)}};
+  \node[archop] (mb_gate_mul) at (9.10, -10.48) {$\odot$};
+  \node[archblock, role_linear] (mb_outproj) at (9.10, -11.94) {\textbf{Out Projection}\\[-1pt]{\scriptsize E \to D}};
+  \node[archop] (mb_add) at (9.10, -13.41) {$\oplus$};
+  \node[archio] (mb_out) at (9.10, -14.79) {\textbf{$Layer Output H^{(l)}$}\\[-1pt]{\scriptsize $\mathbb{R}^{B \times L \times D}$}};
+  \draw[archenge, -] (mb_in) -- (mb_jres);
+  \draw[archenge] (mb_jres) -- (mb_norm);
+  \draw[archenge] (mb_jres) -- (4.05, 0 |- mb_jres) -- (4.05, 0 |- mb_add) node[midway, fill=white, inner sep=1.5pt, font=\scriptsize] {Residual} -- (mb_add);
+  \draw[archenge] (mb_norm) -- (mb_inproj);
+  \draw[archenge, -] (mb_inproj) -- node[midway, fill=white, inner sep=1.5pt, font=\scriptsize] {[B, L, 2E]} (mb_jsplit);
+  \draw[archenge] (mb_jsplit) -| node[midway, fill=white, inner sep=1.5pt, font=\scriptsize] {u [B,L,E]} (mb_conv);
+  \draw[archenge] (mb_jsplit) -| node[midway, fill=white, inner sep=1.5pt, font=\scriptsize] {z [B,L,E]} (mb_silu_z);
+  \draw[archenge] (mb_conv) -- (mb_silu_x);
+  \draw[archenge] (mb_silu_x) -- (mb_ssm);
+  \draw[archenge] (mb_ssm) |- (mb_gate_mul);
+  \draw[archenge] (mb_silu_z) |- (mb_gate_mul);
+  \draw[archenge] (mb_gate_mul) -- node[midway, fill=white, inner sep=1.5pt, font=\scriptsize] {[B, L, E]} (mb_outproj);
+  \draw[archenge] (mb_outproj) -- (mb_add);
+  \draw[archenge] (mb_add) -- (mb_out);
+  \begin{scope}[on background layer]
+    \node[draw=ioDraw!45, rounded corners=8pt, inner sep=14pt, fit=(mb_in) (mb_jres) (mb_norm) (mb_inproj) (mb_jsplit) (mb_conv) (mb_silu_x) (mb_ssm) (mb_silu_z) (mb_gate_mul) (mb_outproj) (mb_add) (mb_out), label={[font=\sffamily\small\bfseries]above:(b) Gated Mamba Block}] (panel_m_meso) {};
+  \end{scope}
+
+  % --- Panel: (c) Selective SSM (S6 Mechanism) ---
+  \node[archio] (s_in) at (21.89, -0.00) {\textbf{Conv-Activated x}\\[-1pt]{\scriptsize $x \in \mathbb{R}^{B \times L \times E}$}};
+  \node[archjunc] (s_jx) at (21.89, -1.11) {};
+  \node[archblock, role_linear] (s_xproj) at (21.89, -2.39) {\textbf{Selection Proj x\_proj}\\[-1pt]{\scriptsize E \to R + 2N \implies (\delta, B, C)}};
+  \node[archblock, role_activation] (s_dt) at (18.45, -4.19) {\textbf{Step Size $\Delta$_t}\\[-1pt]{\scriptsize \mathrm{Softplus}(\delta W\_\Delta + b\_\Delta)}};
+  \node[archblock, role_memory] (s_A) at (25.53, -4.19) {\textbf{HiPPO Matrix A}\\[-1pt]{\scriptsize $A = -\exp(A_{\log}) \in \mathbb{R}^{E \times N}$}};
+  \node[archblock, role_ssm] (s_disc) at (21.89, -6.06) {\textbf{ZOH Discretize}\\[-1pt]{\scriptsize $\overline{A}_t = \exp(\Delta_t \otimes A),\; \overline{B}_t = \Delta_t \otimes B_t$}};
+  \node[archblock, role_ssm] (s_scan) at (21.89, -7.94) {\textbf{Selective State Scan}\\[-1pt]{\scriptsize $h_t = \overline{A}_t \odot h_{t-1} + \overline{B}_t x_t$}};
+  \node[archop] (s_skip) at (21.89, -9.65) {$\oplus$};
+  \node[archio] (s_out) at (21.89, -11.19) {\textbf{SSM Output y}\\[-1pt]{\scriptsize $y \in \mathbb{R}^{B \times L \times E}$}};
+  \draw[archenge, -] (s_in) -- (s_jx);
+  \draw[archenge] (s_jx) -- (s_xproj);
+  \draw[archenge] (s_jx) -- (15.62, 0 |- s_jx) -- (15.62, 0 |- s_skip) node[midway, fill=white, inner sep=1.5pt, font=\scriptsize] {$D_{skip} ⊙ x$} -- (s_skip);
+  \draw[archenge] (s_xproj) |- node[midway, fill=white, inner sep=1.5pt, font=\scriptsize] {δ [B,L,R]} (s_dt);
+  \draw[archenge, dashed] (s_xproj) -- node[midway, fill=white, inner sep=1.5pt, font=\scriptsize] {B [B,L,N]} (s_disc);
+  \draw[archenge, dashed] (s_xproj) -- (28.16, 0 |- s_xproj) -- (28.16, 0 |- s_scan) node[midway, fill=white, inner sep=1.5pt, font=\scriptsize] {C [B,L,N]} -- (s_scan);
+  \draw[archenge] (s_dt) |- node[midway, fill=white, inner sep=1.5pt, font=\scriptsize] {$\Delta$ [B,L,E]} (s_disc);
+  \draw[archenge] (s_A) |- (s_disc);
+  \draw[archenge] (s_disc) -- node[midway, fill=white, inner sep=1.5pt, font=\scriptsize] {[B, L, E, N]} (s_scan);
+  \draw[archenge] (s_scan) -- (s_skip);
+  \draw[archenge] (s_skip) -- (s_out);
+  \begin{scope}[on background layer]
+    \node[draw=ioDraw!45, rounded corners=8pt, inner sep=14pt, fit=(s_in) (s_jx) (s_xproj) (s_dt) (s_A) (s_disc) (s_scan) (s_skip) (s_out), label={[font=\sffamily\small\bfseries]above:(c) Selective SSM (S6 Mechanism)}] (panel_m_micro) {};
+  \end{scope}
+\end{tikzpicture}
+\end{document}

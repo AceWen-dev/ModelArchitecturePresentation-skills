@@ -1,0 +1,688 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Neural Architecture Formal Math &amp; Dataflow Explorer</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    .arch-hit-node:hover {
+      stroke: #4F46E5 !important;
+      fill: rgba(99, 102, 241, 0.08) !important;
+    }
+    .arch-hit-node.selected-node {
+      stroke: #4F46E5 !important;
+      stroke-width: 3px !important;
+      fill: rgba(99, 102, 241, 0.13) !important;
+    }
+    .arch-svg-pane svg {
+      max-width: 100%;
+      height: auto;
+      display: block;
+      margin: 0 auto;
+    }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased p-4 sm:p-6">
+  <div class="max-w-7xl mx-auto space-y-5">
+    <!-- Top Header & Model Switcher -->
+    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-3 border-b border-[var(--border)]">
+      <div>
+        <h1 class="text-lg font-bold tracking-tight">深度学习模型架构 · 复合函数公式与分层数据流交互视图</h1>
+        <p class="text-xs text-[var(--muted-foreground)] mt-0.5">点击架构图中的任意模块节点，即可查看其精确的张量空间变换公式、输入输出维度与对应 PyTorch 实现</p>
+      </div>
+      <div class="flex items-center gap-2 overflow-x-auto pb-1 sm:pb-0">
+        <button data-model-tab="transformer.arch" onclick="selectModel('transformer.arch')" class="px-3.5 py-1.5 rounded-md text-xs transition whitespace-nowrap bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold">Transformer (LLaMA / GQA)</button><button data-model-tab="mamba.arch" onclick="selectModel('mamba.arch')" class="px-3.5 py-1.5 rounded-md text-xs transition whitespace-nowrap bg-[var(--card)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] border border-[var(--border)]">Mamba (Selective SSM / S6)</button>
+      </div>
+    </div>
+
+    <!-- Composite Function Overview Banner -->
+    <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-2">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <span id="hdr-title" class="text-sm font-bold"></span>
+        <span class="text-xs px-2.5 py-0.5 rounded-full border border-[var(--border)] text-[var(--muted-foreground)]">复合函数形式化规约 (Formal Composite Specification)</span>
+      </div>
+      <div id="hdr-equation" class="font-mono text-xs sm:text-sm p-2.5 rounded-lg bg-[var(--background)] border border-[var(--border)] overflow-x-auto whitespace-nowrap"></div>
+      <div id="hdr-symbols" class="flex flex-wrap gap-2 pt-1 text-xs"></div>
+    </div>
+
+    <!-- Main Grid: Diagram Canvas (Left/Top) + Node Math & Code Inspector (Right/Bottom) -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+      <div class="lg:col-span-8 space-y-3 min-w-0">
+        <div id="svg-wrap-transformer.arch" class="arch-svg-pane  w-full overflow-x-auto rounded-lg bg-white p-2 border border-[var(--border)]"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1402.3 843.0" width="1402" height="843">
+  <defs>
+    <!-- Tier-1 Macro Zone soft shadow -->
+    <filter id="sh-zone" x="-4%" y="-4%" width="108%" height="110%">
+      <feDropShadow dx="0" dy="2.2" stdDeviation="3.4" flood-color="#262B31" flood-opacity="0.065"/>
+    </filter>
+    <!-- Tier-2 Pure White Sub-module Card light shadow -->
+    <filter id="sh-card" x="-6%" y="-6%" width="112%" height="116%">
+      <feDropShadow dx="0" dy="1.4" stdDeviation="2.4" flood-color="#262B31" flood-opacity="0.075"/>
+    </filter>
+    <!-- Tier-3 Leaf Node subtle lift -->
+    <filter id="sh-leaf" x="-6%" y="-6%" width="112%" height="118%">
+      <feDropShadow dx="0" dy="0.9" stdDeviation="1.4" flood-color="#262B31" flood-opacity="0.06"/>
+    </filter>
+    <!-- 3D Feature-map Slice bare drop shadow (NO white border!) -->
+    <filter id="sh-slice" x="-14%" y="-14%" width="132%" height="132%">
+      <feDropShadow dx="1.2" dy="1.6" stdDeviation="1.8" flood-color="#262B31" flood-opacity="0.16"/>
+    </filter>
+
+    <!-- Semantic Arrowheads -->
+    <marker id="arrow-fwd" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.2" markerHeight="6.2" orient="auto-start-reverse">
+      <path d="M 1.2 1.8 L 8.8 5 L 1.2 8.2 z" fill="#3D444E"/>
+    </marker>
+    <marker id="arrow-sg" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.0" markerHeight="6.0" orient="auto-start-reverse">
+      <path d="M 1.2 1.8 L 8.8 5 L 1.2 8.2 z" fill="#58606A"/>
+    </marker>
+    <marker id="arrow-loss" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.0" markerHeight="6.0" orient="auto-start-reverse">
+      <path d="M 1.2 1.8 L 8.8 5 L 1.2 8.2 z" fill="#9A525C"/>
+    </marker>
+  </defs>
+  <rect x="0" y="0" width="1402.3" height="843.0" fill="#FFFFFF" stroke="none"/>
+  <g>
+  <rect x="24.0" y="18.0" width="583.9" height="26.0" rx="8" fill="#ECEBE8" stroke="none" filter="url(#sh-leaf)"/>
+  <circle cx="41.5" cy="31.0" r="7.5" fill="#FFFFFF" stroke="none" filter="url(#sh-leaf)"/>
+  <text xml:space="preserve" x="41.5" y="31.0" text-anchor="middle" dominant-baseline="central" fill="#262B31" font-size="10.0" font-weight="700" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>⊕</tspan></text>
+  <text xml:space="preserve" x="53.5" y="31.0" text-anchor="start" dominant-baseline="central" fill="#424A54" font-size="9.8" font-weight="600" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>Residual Add</tspan></text>
+  <line x1="124.4" y1="25.0" x2="124.4" y2="37.0" stroke="#DCD9D2" stroke-width="1.0"/>
+  <circle cx="137.9" cy="31.0" r="7.5" fill="#FFFFFF" stroke="none" filter="url(#sh-leaf)"/>
+  <text xml:space="preserve" x="137.9" y="31.0" text-anchor="middle" dominant-baseline="central" fill="#262B31" font-size="10.0" font-weight="700" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>⊙</tspan></text>
+  <text xml:space="preserve" x="149.9" y="31.0" text-anchor="start" dominant-baseline="central" fill="#424A54" font-size="9.8" font-weight="600" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>Hadamard Gate</tspan></text>
+  <line x1="232.6" y1="25.0" x2="232.6" y2="37.0" stroke="#DCD9D2" stroke-width="1.0"/>
+  <circle cx="246.1" cy="31.0" r="7.5" fill="#FFFFFF" stroke="none" filter="url(#sh-leaf)"/>
+  <text xml:space="preserve" x="246.1" y="31.0" text-anchor="middle" dominant-baseline="central" fill="#262B31" font-size="10.0" font-weight="700" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>⊗</tspan></text>
+  <text xml:space="preserve" x="258.1" y="31.0" text-anchor="start" dominant-baseline="central" fill="#424A54" font-size="9.8" font-weight="600" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>MatMul</tspan></text>
+  <line x1="300.7" y1="25.0" x2="300.7" y2="37.0" stroke="#DCD9D2" stroke-width="1.0"/>
+  <path d="M 313.7 25.0 C 317.9 29.8, 318.1 35.8, 313.7 36.6 C 309.3 35.8, 309.5 29.8, 313.7 25.0 Z" fill="#E6CCB7" stroke="#9A525C" stroke-width="1.1"/>
+  <text xml:space="preserve" x="324.7" y="31.0" text-anchor="start" dominant-baseline="central" fill="#424A54" font-size="9.8" font-weight="600" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>Trainable</tspan></text>
+  <line x1="380.3" y1="25.0" x2="380.3" y2="37.0" stroke="#DCD9D2" stroke-width="1.0"/>
+  <line x1="386.3" y1="31.0" x2="408.3" y2="31.0" stroke="#3D444E" stroke-width="1.55" marker-end="url(#arrow-fwd)"/>
+  <text xml:space="preserve" x="413.3" y="31.0" text-anchor="start" dominant-baseline="central" fill="#424A54" font-size="9.8" font-weight="600" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>Forward Flow</tspan></text>
+  <line x1="490.9" y1="25.0" x2="490.9" y2="37.0" stroke="#DCD9D2" stroke-width="1.0"/>
+  <line x1="496.9" y1="31.0" x2="518.9" y2="31.0" stroke="#58606A" stroke-width="1.40" stroke-dasharray="4.5 3" marker-end="url(#arrow-sg)"/>
+  <text xml:space="preserve" x="523.9" y="31.0" text-anchor="start" dominant-baseline="central" fill="#424A54" font-size="9.8" font-weight="600" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>Zoom / Control</tspan></text>
+</g>
+  <text xml:space="preserve" x="1378.3" y="31.0" text-anchor="end" dominant-baseline="central" fill="#58606A" font-size="12.0" font-weight="700" font-family="'Liberation Serif', Georgia, 'Times New Roman', serif" font-style="italic"><tspan>Decoder Transformer · GQA + RoPE + SwiGLU</tspan></text>
+  <rect x="24.0" y="165.9" width="267.6" height="551.2" rx="12" fill="#ECEBE8" stroke="none" filter="url(#sh-zone)"/>
+  <text xml:space="preserve" x="40.0" y="183.9" text-anchor="start" dominant-baseline="central" fill="#262B31" font-size="14.0" font-weight="700" font-family="'Liberation Serif', Georgia, 'Times New Roman', serif" font-style="italic"><tspan>(a) Macro Backbone</tspan></text>
+  <rect x="202.2" y="174.4" width="75.4" height="19.0" rx="9.5" fill="#FFFFFF" stroke="none" filter="url(#sh-leaf)"/>
+  <text xml:space="preserve" x="239.9" y="183.9" text-anchor="middle" dominant-baseline="central" fill="#262B31" font-size="9.8" font-weight="700" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>ℤ</tspan><tspan font-size="7.25" font-style="normal" dy="-3.33">B×L</tspan><tspan dy="3.33"> → ℝ</tspan><tspan font-size="7.25" font-style="normal" dy="-3.33">B×L×V</tspan></text>
+  <rect x="38.0" y="199.9" width="239.6" height="503.2" rx="9" fill="#FFFFFF" stroke="none" filter="url(#sh-card)"/>
+  <rect x="63.1" y="355.4" width="189.4" height="102.0" rx="8.5" fill="#E6ECF1" stroke="none" filter="url(#sh-leaf)"/>
+  <text xml:space="preserve" x="73.1" y="367.4" text-anchor="start" dominant-baseline="central" fill="#2F4A62" font-size="10.4" font-weight="700" font-family="'Liberation Serif', Georgia, 'Times New Roman', serif" font-style="italic"><tspan>Decoder</tspan></text>
+  <rect x="216.5" y="359.9" width="28.0" height="17.0" rx="8.5" fill="#FFFFFF" stroke="none" filter="url(#sh-leaf)"/>
+  <text xml:space="preserve" x="230.5" y="368.4" text-anchor="middle" dominant-baseline="central" fill="#262B31" font-size="9.6" font-weight="700" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>× N</tspan></text>
+  <rect x="337.6" y="58.0" width="476.7" height="767.0" rx="12" fill="#E6ECF1" stroke="none" filter="url(#sh-zone)"/>
+  <text xml:space="preserve" x="353.6" y="76.0" text-anchor="start" dominant-baseline="central" fill="#2F4A62" font-size="14.0" font-weight="700" font-family="'Liberation Serif', Georgia, 'Times New Roman', serif" font-style="italic"><tspan>(b) Pre-Norm Transformer Block</tspan></text>
+  <rect x="696.8" y="66.5" width="103.6" height="19.0" rx="9.5" fill="#FFFFFF" stroke="none" filter="url(#sh-leaf)"/>
+  <text xml:space="preserve" x="748.5" y="76.0" text-anchor="middle" dominant-baseline="central" fill="#2F4A62" font-size="9.8" font-weight="700" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>Residual + SwiGLU</tspan></text>
+  <rect x="351.6" y="92.0" width="448.7" height="719.0" rx="9" fill="#FFFFFF" stroke="none" filter="url(#sh-card)"/>
+  <rect x="425.4" y="471.5" width="352.9" height="215.1" rx="8.5" fill="#ECEBE8" stroke="none" filter="url(#sh-leaf)"/>
+  <text xml:space="preserve" x="435.4" y="483.5" text-anchor="start" dominant-baseline="central" fill="#262B31" font-size="10.4" font-weight="700" font-family="'Liberation Serif', Georgia, 'Times New Roman', serif" font-style="italic"><tspan>SwiGLU FFN</tspan></text>
+  <rect x="860.3" y="175.7" width="518.0" height="531.6" rx="12" fill="#EDE9F1" stroke="none" filter="url(#sh-zone)"/>
+  <text xml:space="preserve" x="876.3" y="193.7" text-anchor="start" dominant-baseline="central" fill="#49375C" font-size="14.0" font-weight="700" font-family="'Liberation Serif', Georgia, 'Times New Roman', serif" font-style="italic"><tspan>(c) Grouped-Query Attention</tspan></text>
+  <rect x="1259.9" y="184.2" width="104.5" height="19.0" rx="9.5" fill="#FFFFFF" stroke="none" filter="url(#sh-leaf)"/>
+  <text xml:space="preserve" x="1312.1" y="193.7" text-anchor="middle" dominant-baseline="central" fill="#49375C" font-size="9.8" font-weight="700" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>RoPE + KV Sharing</tspan></text>
+  <rect x="874.3" y="209.7" width="490.0" height="483.6" rx="9" fill="#FFFFFF" stroke="none" filter="url(#sh-card)"/>
+  <path d="M 252.5 406.4 L 308.6 406.4 Q 314.6 406.4 314.6 412.4 L 314.6 435.5 Q 314.6 441.5 320.6 441.5 L 336.1 441.5" fill="none" stroke="#58606A" stroke-width="1.35" stroke-dasharray="4.5 3" stroke-linecap="round" marker-end="url(#arrow-sg)"/>
+  <circle cx="252.5" cy="406.4" r="2.8" fill="#58606A"/>
+  <path d="M 682.2 287.0 L 831.3 287.0 Q 837.3 287.0 837.3 293.0 L 837.3 435.5 Q 837.3 441.5 843.3 441.5 L 858.8 441.5" fill="none" stroke="#58606A" stroke-width="1.35" stroke-dasharray="4.5 3" stroke-linecap="round" marker-end="url(#arrow-sg)"/>
+  <circle cx="682.2" cy="287.0" r="2.8" fill="#58606A"/>
+  <path d="M 157.8 261.9 L 157.8 295.9" fill="none" stroke="#3D444E" stroke-width="1.55" stroke-linecap="round" marker-end="url(#arrow-fwd)"/>
+  <path d="M 157.8 341.9 L 157.8 393.4" fill="none" stroke="#3D444E" stroke-width="1.55" stroke-linecap="round" marker-end="url(#arrow-fwd)"/>
+  <path d="M 157.8 439.4 L 157.8 491.0" fill="none" stroke="#3D444E" stroke-width="1.55" stroke-linecap="round" marker-end="url(#arrow-fwd)"/>
+  <path d="M 157.8 529.0 L 157.8 565.0" fill="none" stroke="#3D444E" stroke-width="1.55" stroke-linecap="round" marker-end="url(#arrow-fwd)"/>
+  <path d="M 157.8 611.0 L 157.8 641.1" fill="none" stroke="#3D444E" stroke-width="1.55" stroke-linecap="round" marker-end="url(#arrow-fwd)"/>
+  <rect x="94.8" y="219.9" width="126.0" height="42.0" rx="6.0" fill="#DCD9D2" stroke="none" filter="url(#sh-leaf)"/>
+  <text xml:space="preserve" x="157.8" y="233.4" text-anchor="middle" dominant-baseline="central" fill="#262B31" font-size="11.2" font-weight="700" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>Input Tokens x</tspan></text>
+  <text xml:space="preserve" x="157.8" y="249.4" text-anchor="middle" dominant-baseline="central" fill="#424A54" font-size="9.8" font-weight="500" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>x ∈ ℤ</tspan><tspan font-size="7.25" font-style="normal" dy="-3.33">B × L</tspan></text>
+  <rect x="87.3" y="295.9" width="141.1" height="46.0" rx="7.5" fill="#D2DEE8" stroke="none" filter="url(#sh-leaf)"/>
+  <text xml:space="preserve" x="152.8" y="311.4" text-anchor="middle" dominant-baseline="central" fill="#2F4A62" font-size="11.2" font-weight="700" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>Token Embedding</tspan></text>
+  <text xml:space="preserve" x="152.8" y="327.4" text-anchor="middle" dominant-baseline="central" fill="#424A54" font-size="9.8" font-weight="500" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>H</tspan><tspan font-size="7.25" font-style="normal" dy="-3.33">(0)</tspan><tspan dy="3.33"> = W</tspan><tspan font-size="7.25" font-style="normal" dy="2.74">E</tspan><tspan dy="-2.74">[x]</tspan></text>
+  <path d="M 216.4 313.7 C 220.0 317.9, 220.2 323.1, 216.4 323.7 C 212.6 323.1, 212.8 317.9, 216.4 313.7 Z" fill="#E6CCB7" stroke="#9A525C" stroke-width="1.05"/>
+  <rect x="81.1" y="393.4" width="153.4" height="46.0" rx="7.5" fill="#C3D2DF" stroke="none" filter="url(#sh-leaf)"/>
+  <text xml:space="preserve" x="152.8" y="408.9" text-anchor="middle" dominant-baseline="central" fill="#2F4A62" font-size="11.2" font-weight="700" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>Transformer Block</tspan></text>
+  <text xml:space="preserve" x="152.8" y="424.9" text-anchor="middle" dominant-baseline="central" fill="#424A54" font-size="9.8" font-weight="500" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>H</tspan><tspan font-size="7.25" font-style="normal" dy="-3.33">(ℓ)</tspan><tspan dy="3.33"> = ℬ</tspan><tspan font-size="7.25" font-style="normal" dy="-3.33">(ℓ)</tspan><tspan dy="3.33">(H</tspan><tspan font-size="7.25" font-style="normal" dy="-3.33">(ℓ-1)</tspan><tspan dy="3.33">)</tspan></text>
+  <path d="M 222.5 411.2 C 226.1 415.4, 226.3 420.6, 222.5 421.2 C 218.7 420.6, 218.9 415.4, 222.5 411.2 Z" fill="#E6CCB7" stroke="#9A525C" stroke-width="1.05"/>
+  <rect x="101.6" y="491.0" width="112.4" height="38.0" rx="19.0" fill="#E8DAB6" stroke="none" filter="url(#sh-leaf)"/>
+  <text xml:space="preserve" x="157.8" y="502.5" text-anchor="middle" dominant-baseline="central" fill="#5C3C28" font-size="10.8" font-weight="700" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>Final RMSNorm</tspan></text>
+  <g><text xml:space="preserve" x="157.8" y="518.5" text-anchor="middle" dominant-baseline="central" fill="#424A54" font-size="9.8" font-weight="500" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>H</tspan><tspan> = RMSNorm(H</tspan><tspan font-size="7.25" font-style="normal" dy="-3.33">(N)</tspan><tspan dy="3.33">)</tspan></text><path d="M 114.7 515.2 L 117.9 513.0 L 121.1 515.2" fill="none" stroke="#424A54" stroke-width="0.95" stroke-linecap="round" stroke-linejoin="round"/></g>
+  <rect x="92.8" y="565.0" width="130.0" height="46.0" rx="7.5" fill="#D2DEE8" stroke="none" filter="url(#sh-leaf)"/>
+  <text xml:space="preserve" x="152.8" y="580.5" text-anchor="middle" dominant-baseline="central" fill="#2F4A62" font-size="11.2" font-weight="700" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>LM Head</tspan></text>
+  <g><text xml:space="preserve" x="152.8" y="596.5" text-anchor="middle" dominant-baseline="central" fill="#424A54" font-size="9.8" font-weight="500" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>Y = </tspan><tspan>H</tspan><tspan> W</tspan><tspan font-size="7.25" font-style="normal" dy="2.74">head</tspan></text><path d="M 146.0 593.2 L 149.2 591.0 L 152.4 593.2" fill="none" stroke="#424A54" stroke-width="0.95" stroke-linecap="round" stroke-linejoin="round"/></g>
+  <path d="M 210.8 582.8 C 214.4 587.0, 214.6 592.2, 210.8 592.8 C 207.0 592.2, 207.2 587.0, 210.8 582.8 Z" fill="#E6CCB7" stroke="#9A525C" stroke-width="1.05"/>
+  <rect x="94.8" y="641.1" width="126.0" height="42.0" rx="6.0" fill="#DCD9D2" stroke="none" filter="url(#sh-leaf)"/>
+  <text xml:space="preserve" x="157.8" y="654.6" text-anchor="middle" dominant-baseline="central" fill="#262B31" font-size="11.2" font-weight="700" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>Logits Y</tspan></text>
+  <text xml:space="preserve" x="157.8" y="670.6" text-anchor="middle" dominant-baseline="central" fill="#424A54" font-size="9.8" font-weight="500" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>Y ∈ ℝ</tspan><tspan font-size="7.25" font-style="normal" dy="-3.33">B × L × V</tspan></text>
+  <rect x="133.4" y="346.3" width="48.9" height="16.0" rx="4" fill="#FFFFFF" fill-opacity="0.95" stroke="none"/>
+  <text xml:space="preserve" x="157.8" y="354.3" text-anchor="middle" dominant-baseline="central" fill="#3D444E" font-size="9.6" font-weight="600" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>[B, L, D]</tspan></text>
+  <rect x="133.4" y="470.6" width="48.9" height="16.0" rx="4" fill="#FFFFFF" fill-opacity="0.95" stroke="none"/>
+  <text xml:space="preserve" x="157.8" y="478.6" text-anchor="middle" dominant-baseline="central" fill="#3D444E" font-size="9.6" font-weight="600" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>[B, L, D]</tspan></text>
+  <rect x="133.4" y="618.0" width="48.9" height="16.0" rx="4" fill="#FFFFFF" fill-opacity="0.95" stroke="none"/>
+  <text xml:space="preserve" x="157.8" y="626.0" text-anchor="middle" dominant-baseline="central" fill="#3D444E" font-size="9.6" font-weight="600" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>[B, L, V]</tspan></text>
+  <path d="M 601.9 154.0 L 601.9 176.4" fill="none" stroke="#3D444E" stroke-width="1.55" stroke-linecap="round"/>
+  <path d="M 601.9 176.4 L 601.9 207.0" fill="none" stroke="#3D444E" stroke-width="1.55" stroke-linecap="round" marker-end="url(#arrow-fwd)"/>
+  <path d="M 601.9 176.4 L 409.1 176.4 Q 403.6 176.4 403.6 181.9 L 403.6 344.5 Q 403.6 350.0 409.1 350.0 L 588.4 350.0" fill="none" stroke="#3D444E" stroke-width="1.55" stroke-linecap="round" marker-end="url(#arrow-fwd)"/>
+  <path d="M 601.9 234.0 L 601.9 264.0" fill="none" stroke="#3D444E" stroke-width="1.55" stroke-linecap="round" marker-end="url(#arrow-fwd)"/>
+  <path d="M 601.9 310.0 L 601.9 336.5" fill="none" stroke="#3D444E" stroke-width="1.55" stroke-linecap="round" marker-end="url(#arrow-fwd)"/>
+  <path d="M 601.9 363.5 L 601.9 388.5" fill="none" stroke="#3D444E" stroke-width="1.55" stroke-linecap="round"/>
+  <path d="M 601.9 388.5 L 601.9 417.0" fill="none" stroke="#3D444E" stroke-width="1.55" stroke-linecap="round" marker-end="url(#arrow-fwd)"/>
+  <path d="M 601.9 388.5 L 409.1 388.5 Q 403.6 388.5 403.6 394.0 L 403.6 707.1 Q 403.6 712.6 409.1 712.6 L 588.4 712.6" fill="none" stroke="#3D444E" stroke-width="1.55" stroke-linecap="round" marker-end="url(#arrow-fwd)"/>
+  <path d="M 601.9 444.0 L 601.9 470.4" fill="none" stroke="#3D444E" stroke-width="1.55" stroke-linecap="round"/>
+  <path d="M 601.9 470.4 L 509.9 470.4 Q 504.4 470.4 504.4 475.9 L 504.4 505.5" fill="none" stroke="#3D444E" stroke-width="1.55" stroke-linecap="round" marker-end="url(#arrow-fwd)"/>
+  <path d="M 601.9 470.4 L 693.8 470.4 Q 699.3 470.4 699.3 475.9 L 699.3 505.5" fill="none" stroke="#3D444E" stroke-width="1.55" stroke-linecap="round" marker-end="url(#arrow-fwd)"/>
+  <path d="M 504.4 551.5 L 504.4 583.9 Q 504.4 589.4 509.9 589.4 L 588.4 589.4" fill="none" stroke="#3D444E" stroke-width="1.55" stroke-linecap="round" marker-end="url(#arrow-fwd)"/>
+  <path d="M 699.3 551.5 L 699.3 583.9 Q 699.3 589.4 693.8 589.4 L 615.4 589.4" fill="none" stroke="#3D444E" stroke-width="1.55" stroke-linecap="round" marker-end="url(#arrow-fwd)"/>
+  <path d="M 601.9 602.9 L 601.9 626.6" fill="none" stroke="#3D444E" stroke-width="1.55" stroke-linecap="round" marker-end="url(#arrow-fwd)"/>
+  <path d="M 601.9 672.6 L 601.9 699.1" fill="none" stroke="#3D444E" stroke-width="1.55" stroke-linecap="round" marker-end="url(#arrow-fwd)"/>
+  <path d="M 601.9 726.1 L 601.9 749.0" fill="none" stroke="#3D444E" stroke-width="1.55" stroke-linecap="round" marker-end="url(#arrow-fwd)"/>
+  <rect x="538.9" y="112.0" width="126.0" height="42.0" rx="6.0" fill="#DCD9D2" stroke="none" filter="url(#sh-leaf)"/>
+  <text xml:space="preserve" x="601.9" y="125.5" text-anchor="middle" dominant-baseline="central" fill="#262B31" font-size="11.2" font-weight="700" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>Input H</tspan><tspan font-size="8.29" font-style="normal" dy="-3.81">(ℓ-1)</tspan></text>
+  <text xml:space="preserve" x="601.9" y="141.5" text-anchor="middle" dominant-baseline="central" fill="#424A54" font-size="9.8" font-weight="500" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>ℝ</tspan><tspan font-size="7.25" font-style="normal" dy="-3.33">B × L × D</tspan></text>
+  <circle cx="601.9" cy="176.4" r="2.9" fill="#3D444E"/>
+  <rect x="549.8" y="207.0" width="104.1" height="27.0" rx="13.5" fill="#E8DAB6" stroke="none" filter="url(#sh-leaf)"/>
+  <text xml:space="preserve" x="601.9" y="220.5" text-anchor="middle" dominant-baseline="central" fill="#5C3C28" font-size="10.8" font-weight="700" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>Attn RMSNorm</tspan></text>
+  <rect x="521.6" y="264.0" width="160.6" height="46.0" rx="7.5" fill="#D3C7DC" stroke="none" filter="url(#sh-leaf)"/>
+  <text xml:space="preserve" x="596.9" y="279.5" text-anchor="middle" dominant-baseline="central" fill="#49375C" font-size="11.2" font-weight="700" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>Grouped-Query Attn</tspan></text>
+  <text xml:space="preserve" x="596.9" y="295.5" text-anchor="middle" dominant-baseline="central" fill="#424A54" font-size="9.8" font-weight="500" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>GQA(U</tspan><tspan font-size="7.25" font-style="normal" dy="-3.33">(ℓ)</tspan><tspan dy="3.33">, cos, sin)</tspan></text>
+  <path d="M 670.2 281.8 C 673.8 286.0, 674.0 291.2, 670.2 291.8 C 666.4 291.2, 666.6 286.0, 670.2 281.8 Z" fill="#E6CCB7" stroke="#9A525C" stroke-width="1.05"/>
+  <circle cx="601.9" cy="350.0" r="13.5" fill="#FFFFFF" stroke="none" filter="url(#sh-card)"/>
+  <text xml:space="preserve" x="601.9" y="350.0" text-anchor="middle" dominant-baseline="central" fill="#262B31" font-size="13.5" font-weight="700" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>⊕</tspan></text>
+  <circle cx="601.9" cy="388.5" r="2.9" fill="#3D444E"/>
+  <rect x="551.5" y="417.0" width="100.7" height="27.0" rx="13.5" fill="#E8DAB6" stroke="none" filter="url(#sh-leaf)"/>
+  <text xml:space="preserve" x="601.9" y="430.5" text-anchor="middle" dominant-baseline="central" fill="#5C3C28" font-size="10.8" font-weight="700" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>FFN RMSNorm</tspan></text>
+  <circle cx="601.9" cy="470.4" r="2.9" fill="#3D444E"/>
+  <rect x="439.4" y="505.5" width="130.0" height="46.0" rx="7.5" fill="#E4C4C9" stroke="none" filter="url(#sh-leaf)"/>
+  <text xml:space="preserve" x="504.4" y="521.0" text-anchor="middle" dominant-baseline="central" fill="#9A525C" font-size="11.2" font-weight="700" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>Gate + SiLU</tspan></text>
+  <text xml:space="preserve" x="504.4" y="537.0" text-anchor="middle" dominant-baseline="central" fill="#424A54" font-size="9.8" font-weight="500" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>σ(M W</tspan><tspan font-size="7.25" font-style="normal" dy="2.74">gate</tspan><tspan dy="-2.74">)</tspan></text>
+  <rect x="634.3" y="505.5" width="130.0" height="46.0" rx="7.5" fill="#D2DEE8" stroke="none" filter="url(#sh-leaf)"/>
+  <text xml:space="preserve" x="699.3" y="521.0" text-anchor="middle" dominant-baseline="central" fill="#2F4A62" font-size="11.2" font-weight="700" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>Up Proj</tspan></text>
+  <text xml:space="preserve" x="699.3" y="537.0" text-anchor="middle" dominant-baseline="central" fill="#424A54" font-size="9.8" font-weight="500" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>M W</tspan><tspan font-size="7.25" font-style="normal" dy="2.74">up</tspan></text>
+  <circle cx="601.9" cy="589.4" r="13.5" fill="#FFFFFF" stroke="none" filter="url(#sh-card)"/>
+  <text xml:space="preserve" x="601.9" y="589.4" text-anchor="middle" dominant-baseline="central" fill="#262B31" font-size="13.5" font-weight="700" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>⊙</tspan></text>
+  <rect x="536.9" y="626.6" width="130.0" height="46.0" rx="7.5" fill="#D2DEE8" stroke="none" filter="url(#sh-leaf)"/>
+  <text xml:space="preserve" x="601.9" y="642.1" text-anchor="middle" dominant-baseline="central" fill="#2F4A62" font-size="11.2" font-weight="700" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>Down Proj</tspan></text>
+  <text xml:space="preserve" x="601.9" y="658.1" text-anchor="middle" dominant-baseline="central" fill="#424A54" font-size="9.8" font-weight="500" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>Z W</tspan><tspan font-size="7.25" font-style="normal" dy="2.74">down</tspan></text>
+  <circle cx="601.9" cy="712.6" r="13.5" fill="#FFFFFF" stroke="none" filter="url(#sh-card)"/>
+  <text xml:space="preserve" x="601.9" y="712.6" text-anchor="middle" dominant-baseline="central" fill="#262B31" font-size="13.5" font-weight="700" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>⊕</tspan></text>
+  <rect x="538.9" y="749.0" width="126.0" height="42.0" rx="6.0" fill="#DCD9D2" stroke="none" filter="url(#sh-leaf)"/>
+  <text xml:space="preserve" x="601.9" y="762.5" text-anchor="middle" dominant-baseline="central" fill="#262B31" font-size="11.2" font-weight="700" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>Output H</tspan><tspan font-size="8.29" font-style="normal" dy="-3.81">(ℓ)</tspan></text>
+  <text xml:space="preserve" x="601.9" y="778.5" text-anchor="middle" dominant-baseline="central" fill="#424A54" font-size="9.8" font-weight="500" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>ℝ</tspan><tspan font-size="7.25" font-style="normal" dy="-3.33">B × L × D</tspan></text>
+  <rect x="478.1" y="168.4" width="49.4" height="16.0" rx="4" fill="#FFFFFF" fill-opacity="0.95" stroke="none"/>
+  <text xml:space="preserve" x="502.8" y="176.4" text-anchor="middle" dominant-baseline="central" fill="#3D444E" font-size="9.6" font-weight="600" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>Residual</tspan></text>
+  <rect x="379.0" y="542.5" width="49.4" height="16.0" rx="4" fill="#FFFFFF" fill-opacity="0.95" stroke="none"/>
+  <text xml:space="preserve" x="403.6" y="550.5" text-anchor="middle" dominant-baseline="central" fill="#3D444E" font-size="9.6" font-weight="600" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>Residual</tspan></text>
+  <rect x="571.6" y="606.8" width="60.6" height="16.0" rx="4" fill="#FFFFFF" fill-opacity="0.95" stroke="none"/>
+  <text xml:space="preserve" x="601.9" y="614.8" text-anchor="middle" dominant-baseline="central" fill="#3D444E" font-size="9.6" font-weight="600" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>[B, L, D</tspan><tspan font-size="7.1" font-style="normal" dy="2.69">ffn</tspan><tspan dy="-2.69">]</tspan></text>
+  <path d="M 1119.3 271.7 L 1119.3 298.8" fill="none" stroke="#3D444E" stroke-width="1.55" stroke-linecap="round"/>
+  <path d="M 1119.3 298.8 L 966.8 298.8 Q 961.3 298.8 961.3 304.3 L 961.3 331.3" fill="none" stroke="#3D444E" stroke-width="1.55" stroke-linecap="round" marker-end="url(#arrow-fwd)"/>
+  <path d="M 1119.3 298.8 L 1119.3 331.3" fill="none" stroke="#3D444E" stroke-width="1.55" stroke-linecap="round" marker-end="url(#arrow-fwd)"/>
+  <path d="M 1119.3 298.8 L 1271.8 298.8 Q 1277.3 298.8 1277.3 304.3 L 1277.3 331.3" fill="none" stroke="#3D444E" stroke-width="1.55" stroke-linecap="round" marker-end="url(#arrow-fwd)"/>
+  <path d="M 961.3 377.3 L 961.3 413.3" fill="none" stroke="#3D444E" stroke-width="1.55" stroke-linecap="round" marker-end="url(#arrow-fwd)"/>
+  <path d="M 1119.3 377.3 L 1119.3 413.3" fill="none" stroke="#3D444E" stroke-width="1.55" stroke-linecap="round" marker-end="url(#arrow-fwd)"/>
+  <path d="M 1277.3 377.3 L 1277.3 413.3" fill="none" stroke="#3D444E" stroke-width="1.55" stroke-linecap="round" marker-end="url(#arrow-fwd)"/>
+  <path d="M 961.3 440.3 L 961.3 456.2 Q 961.3 461.7 966.8 461.7 L 1034.8 461.7 Q 1040.3 461.7 1040.3 467.2 L 1040.3 483.0" fill="none" stroke="#3D444E" stroke-width="1.55" stroke-linecap="round" marker-end="url(#arrow-fwd)"/>
+  <path d="M 1119.3 440.3 L 1119.3 456.2 Q 1119.3 461.7 1113.8 461.7 L 1045.8 461.7 Q 1040.3 461.7 1040.3 467.2 L 1040.3 483.0" fill="none" stroke="#3D444E" stroke-width="1.55" stroke-linecap="round" marker-end="url(#arrow-fwd)"/>
+  <path d="M 1040.3 529.0 L 1040.3 574.5 Q 1040.3 580.0 1045.8 580.0 L 1105.8 580.0" fill="none" stroke="#3D444E" stroke-width="1.55" stroke-linecap="round" marker-end="url(#arrow-fwd)"/>
+  <path d="M 1277.3 440.3 L 1277.3 574.5 Q 1277.3 580.0 1271.8 580.0 L 1132.8 580.0" fill="none" stroke="#3D444E" stroke-width="1.55" stroke-linecap="round" marker-end="url(#arrow-fwd)"/>
+  <path d="M 1119.3 593.5 L 1119.3 627.3" fill="none" stroke="#3D444E" stroke-width="1.55" stroke-linecap="round" marker-end="url(#arrow-fwd)"/>
+  <rect x="1056.3" y="229.7" width="126.0" height="42.0" rx="6.0" fill="#DCD9D2" stroke="none" filter="url(#sh-leaf)"/>
+  <text xml:space="preserve" x="1119.3" y="243.2" text-anchor="middle" dominant-baseline="central" fill="#262B31" font-size="11.2" font-weight="700" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>Normalized U</tspan></text>
+  <text xml:space="preserve" x="1119.3" y="259.2" text-anchor="middle" dominant-baseline="central" fill="#424A54" font-size="9.8" font-weight="500" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>U ∈ ℝ</tspan><tspan font-size="7.25" font-style="normal" dy="-3.33">B × L × D</tspan></text>
+  <circle cx="1119.3" cy="298.8" r="2.9" fill="#3D444E"/>
+  <rect x="896.3" y="331.3" width="130.0" height="46.0" rx="7.5" fill="#D2DEE8" stroke="none" filter="url(#sh-leaf)"/>
+  <text xml:space="preserve" x="961.3" y="346.8" text-anchor="middle" dominant-baseline="central" fill="#2F4A62" font-size="11.2" font-weight="700" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>Q Proj + View</tspan></text>
+  <text xml:space="preserve" x="961.3" y="362.8" text-anchor="middle" dominant-baseline="central" fill="#424A54" font-size="9.8" font-weight="500" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>[B, H, L, d</tspan><tspan font-size="7.25" font-style="normal" dy="2.74">k</tspan><tspan dy="-2.74">]</tspan></text>
+  <rect x="1054.3" y="331.3" width="130.0" height="46.0" rx="7.5" fill="#D2DEE8" stroke="none" filter="url(#sh-leaf)"/>
+  <text xml:space="preserve" x="1119.3" y="346.8" text-anchor="middle" dominant-baseline="central" fill="#2F4A62" font-size="11.2" font-weight="700" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>K Proj + View</tspan></text>
+  <text xml:space="preserve" x="1119.3" y="362.8" text-anchor="middle" dominant-baseline="central" fill="#424A54" font-size="9.8" font-weight="500" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>[B, H</tspan><tspan font-size="7.25" font-style="normal" dy="2.74">kv</tspan><tspan dy="-2.74">, L, d</tspan><tspan font-size="7.25" font-style="normal" dy="2.74">k</tspan><tspan dy="-2.74">]</tspan></text>
+  <rect x="1212.3" y="331.3" width="130.0" height="46.0" rx="7.5" fill="#D2DEE8" stroke="none" filter="url(#sh-leaf)"/>
+  <text xml:space="preserve" x="1277.3" y="346.8" text-anchor="middle" dominant-baseline="central" fill="#2F4A62" font-size="11.2" font-weight="700" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>V Proj + View</tspan></text>
+  <text xml:space="preserve" x="1277.3" y="362.8" text-anchor="middle" dominant-baseline="central" fill="#424A54" font-size="9.8" font-weight="500" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>[B, H</tspan><tspan font-size="7.25" font-style="normal" dy="2.74">kv</tspan><tspan dy="-2.74">, L, d</tspan><tspan font-size="7.25" font-style="normal" dy="2.74">k</tspan><tspan dy="-2.74">]</tspan></text>
+  <rect x="908.6" y="413.3" width="105.4" height="27.0" rx="13.5" fill="#D3C7DC" stroke="none" filter="url(#sh-leaf)"/>
+  <text xml:space="preserve" x="961.3" y="426.8" text-anchor="middle" dominant-baseline="central" fill="#49375C" font-size="10.8" font-weight="700" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>RoPE (cos, sin)</tspan></text>
+  <rect x="1060.2" y="413.3" width="118.3" height="27.0" rx="13.5" fill="#D3C7DC" stroke="none" filter="url(#sh-leaf)"/>
+  <text xml:space="preserve" x="1119.3" y="426.8" text-anchor="middle" dominant-baseline="central" fill="#49375C" font-size="10.8" font-weight="700" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>RoPE + RepeatKV</tspan></text>
+  <rect x="1213.7" y="413.3" width="127.2" height="27.0" rx="13.5" fill="#C2D5C6" stroke="none" filter="url(#sh-leaf)"/>
+  <text xml:space="preserve" x="1277.3" y="426.8" text-anchor="middle" dominant-baseline="central" fill="#2D4D3B" font-size="10.8" font-weight="700" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>RepeatKV (× H/H</tspan><tspan font-size="7.99" font-style="normal" dy="3.02">kv</tspan><tspan dy="-3.02">)</tspan></text>
+  <rect x="966.3" y="483.0" width="148.0" height="46.0" rx="7.5" fill="#D3C7DC" stroke="none" filter="url(#sh-leaf)"/>
+  <text xml:space="preserve" x="1040.3" y="498.5" text-anchor="middle" dominant-baseline="central" fill="#49375C" font-size="11.2" font-weight="700" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>Scaled QK</tspan><tspan font-size="8.29" font-style="normal" dy="-3.81">T</tspan><tspan dy="3.81"> + Mask</tspan></text>
+  <text xml:space="preserve" x="1040.3" y="514.5" text-anchor="middle" dominant-baseline="central" fill="#424A54" font-size="9.8" font-weight="500" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>Softmax(Q̃K̃</tspan><tspan font-size="7.25" font-style="normal" dy="-3.33">T</tspan><tspan dy="3.33"> / √(d</tspan><tspan font-size="7.25" font-style="normal" dy="2.74">k</tspan><tspan dy="-2.74">) + M)</tspan></text>
+  <circle cx="1119.3" cy="580.0" r="13.5" fill="#FFFFFF" stroke="none" filter="url(#sh-card)"/>
+  <text xml:space="preserve" x="1119.3" y="580.0" text-anchor="middle" dominant-baseline="central" fill="#262B31" font-size="13.5" font-weight="700" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>⊗</tspan></text>
+  <rect x="1049.6" y="627.3" width="139.5" height="46.0" rx="7.5" fill="#D2DEE8" stroke="none" filter="url(#sh-leaf)"/>
+  <text xml:space="preserve" x="1119.3" y="642.8" text-anchor="middle" dominant-baseline="central" fill="#2F4A62" font-size="11.2" font-weight="700" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>Merge Heads &amp; W</tspan><tspan font-size="8.29" font-style="normal" dy="3.14">O</tspan></text>
+  <text xml:space="preserve" x="1119.3" y="658.8" text-anchor="middle" dominant-baseline="central" fill="#424A54" font-size="9.8" font-weight="500" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>[B, L, H· d</tspan><tspan font-size="7.25" font-style="normal" dy="2.74">k</tspan><tspan dy="-2.74">] → [B, L, D]</tspan></text>
+  <rect x="1042.2" y="572.0" width="61.8" height="16.0" rx="4" fill="#FFFFFF" fill-opacity="0.95" stroke="none"/>
+  <text xml:space="preserve" x="1073.1" y="580.0" text-anchor="middle" dominant-baseline="central" fill="#3D444E" font-size="9.6" font-weight="600" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>[B, H, L, L]</tspan></text>
+  <rect x="1245.0" y="502.2" width="64.6" height="16.0" rx="4" fill="#FFFFFF" fill-opacity="0.95" stroke="none"/>
+  <text xml:space="preserve" x="1277.3" y="510.2" text-anchor="middle" dominant-baseline="central" fill="#3D444E" font-size="9.6" font-weight="600" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>[B, H, L, d</tspan><tspan font-size="7.1" font-style="normal" dy="2.69">k</tspan><tspan dy="-2.69">]</tspan></text>
+  <g class="interactive-hit-layer">
+    <rect class="arch-hit-node" data-model="transformer.arch" data-node="t_in" x="92.8" y="217.9" width="130.0" height="46.0" rx="10.0" fill="transparent" stroke="transparent" stroke-width="2.2" style="cursor:pointer;"/>
+    <rect class="arch-hit-node" data-model="transformer.arch" data-node="t_emb" x="85.3" y="293.9" width="145.1" height="50.0" rx="10.0" fill="transparent" stroke="transparent" stroke-width="2.2" style="cursor:pointer;"/>
+    <rect class="arch-hit-node" data-model="transformer.arch" data-node="t_block" x="79.1" y="391.4" width="157.4" height="50.0" rx="10.0" fill="transparent" stroke="transparent" stroke-width="2.2" style="cursor:pointer;"/>
+    <rect class="arch-hit-node" data-model="transformer.arch" data-node="t_fnorm" x="99.6" y="489.0" width="116.4" height="42.0" rx="21.0" fill="transparent" stroke="transparent" stroke-width="2.2" style="cursor:pointer;"/>
+    <rect class="arch-hit-node" data-model="transformer.arch" data-node="t_head" x="90.8" y="563.0" width="134.0" height="50.0" rx="10.0" fill="transparent" stroke="transparent" stroke-width="2.2" style="cursor:pointer;"/>
+    <rect class="arch-hit-node" data-model="transformer.arch" data-node="t_out" x="92.8" y="639.1" width="130.0" height="46.0" rx="10.0" fill="transparent" stroke="transparent" stroke-width="2.2" style="cursor:pointer;"/>
+    <rect class="arch-hit-node" data-model="transformer.arch" data-node="b_in" x="536.9" y="110.0" width="130.0" height="46.0" rx="10.0" fill="transparent" stroke="transparent" stroke-width="2.2" style="cursor:pointer;"/>
+    <rect class="arch-hit-node" data-model="transformer.arch" data-node="b_norm1" x="547.8" y="205.0" width="108.1" height="31.0" rx="15.5" fill="transparent" stroke="transparent" stroke-width="2.2" style="cursor:pointer;"/>
+    <rect class="arch-hit-node" data-model="transformer.arch" data-node="b_gqa" x="519.6" y="262.0" width="164.6" height="50.0" rx="10.0" fill="transparent" stroke="transparent" stroke-width="2.2" style="cursor:pointer;"/>
+    <rect class="arch-hit-node" data-model="transformer.arch" data-node="b_add1" x="586.4" y="334.5" width="31.0" height="31.0" rx="15.5" fill="transparent" stroke="transparent" stroke-width="2.2" style="cursor:pointer;"/>
+    <rect class="arch-hit-node" data-model="transformer.arch" data-node="b_norm2" x="549.5" y="415.0" width="104.7" height="31.0" rx="15.5" fill="transparent" stroke="transparent" stroke-width="2.2" style="cursor:pointer;"/>
+    <rect class="arch-hit-node" data-model="transformer.arch" data-node="b_gate" x="437.4" y="503.5" width="134.0" height="50.0" rx="10.0" fill="transparent" stroke="transparent" stroke-width="2.2" style="cursor:pointer;"/>
+    <rect class="arch-hit-node" data-model="transformer.arch" data-node="b_up" x="632.3" y="503.5" width="134.0" height="50.0" rx="10.0" fill="transparent" stroke="transparent" stroke-width="2.2" style="cursor:pointer;"/>
+    <rect class="arch-hit-node" data-model="transformer.arch" data-node="b_mul" x="586.4" y="573.9" width="31.0" height="31.0" rx="15.5" fill="transparent" stroke="transparent" stroke-width="2.2" style="cursor:pointer;"/>
+    <rect class="arch-hit-node" data-model="transformer.arch" data-node="b_down" x="534.9" y="624.6" width="134.0" height="50.0" rx="10.0" fill="transparent" stroke="transparent" stroke-width="2.2" style="cursor:pointer;"/>
+    <rect class="arch-hit-node" data-model="transformer.arch" data-node="b_add2" x="586.4" y="697.1" width="31.0" height="31.0" rx="15.5" fill="transparent" stroke="transparent" stroke-width="2.2" style="cursor:pointer;"/>
+    <rect class="arch-hit-node" data-model="transformer.arch" data-node="b_out" x="536.9" y="747.0" width="130.0" height="46.0" rx="10.0" fill="transparent" stroke="transparent" stroke-width="2.2" style="cursor:pointer;"/>
+    <rect class="arch-hit-node" data-model="transformer.arch" data-node="g_in" x="1054.3" y="227.7" width="130.0" height="46.0" rx="10.0" fill="transparent" stroke="transparent" stroke-width="2.2" style="cursor:pointer;"/>
+    <rect class="arch-hit-node" data-model="transformer.arch" data-node="g_q" x="894.3" y="329.3" width="134.0" height="50.0" rx="10.0" fill="transparent" stroke="transparent" stroke-width="2.2" style="cursor:pointer;"/>
+    <rect class="arch-hit-node" data-model="transformer.arch" data-node="g_k" x="1052.3" y="329.3" width="134.0" height="50.0" rx="10.0" fill="transparent" stroke="transparent" stroke-width="2.2" style="cursor:pointer;"/>
+    <rect class="arch-hit-node" data-model="transformer.arch" data-node="g_v" x="1210.3" y="329.3" width="134.0" height="50.0" rx="10.0" fill="transparent" stroke="transparent" stroke-width="2.2" style="cursor:pointer;"/>
+    <rect class="arch-hit-node" data-model="transformer.arch" data-node="g_rope_q" x="906.6" y="411.3" width="109.4" height="31.0" rx="15.5" fill="transparent" stroke="transparent" stroke-width="2.2" style="cursor:pointer;"/>
+    <rect class="arch-hit-node" data-model="transformer.arch" data-node="g_rope_k" x="1058.2" y="411.3" width="122.3" height="31.0" rx="15.5" fill="transparent" stroke="transparent" stroke-width="2.2" style="cursor:pointer;"/>
+    <rect class="arch-hit-node" data-model="transformer.arch" data-node="g_rep_v" x="1211.7" y="411.3" width="131.2" height="31.0" rx="15.5" fill="transparent" stroke="transparent" stroke-width="2.2" style="cursor:pointer;"/>
+    <rect class="arch-hit-node" data-model="transformer.arch" data-node="g_qk" x="964.3" y="481.0" width="152.0" height="50.0" rx="10.0" fill="transparent" stroke="transparent" stroke-width="2.2" style="cursor:pointer;"/>
+    <rect class="arch-hit-node" data-model="transformer.arch" data-node="g_pv" x="1103.8" y="564.5" width="31.0" height="31.0" rx="15.5" fill="transparent" stroke="transparent" stroke-width="2.2" style="cursor:pointer;"/>
+    <rect class="arch-hit-node" data-model="transformer.arch" data-node="g_outproj" x="1047.6" y="625.3" width="143.5" height="50.0" rx="10.0" fill="transparent" stroke="transparent" stroke-width="2.2" style="cursor:pointer;"/>
+  </g>
+</svg>
+</div><div id="svg-wrap-mamba.arch" class="arch-svg-pane hidden w-full overflow-x-auto rounded-lg bg-white p-2 border border-[var(--border)]"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1540.3 857.6" width="1540" height="858">
+  <defs>
+    <!-- Tier-1 Macro Zone soft shadow -->
+    <filter id="sh-zone" x="-4%" y="-4%" width="108%" height="110%">
+      <feDropShadow dx="0" dy="2.2" stdDeviation="3.4" flood-color="#262B31" flood-opacity="0.065"/>
+    </filter>
+    <!-- Tier-2 Pure White Sub-module Card light shadow -->
+    <filter id="sh-card" x="-6%" y="-6%" width="112%" height="116%">
+      <feDropShadow dx="0" dy="1.4" stdDeviation="2.4" flood-color="#262B31" flood-opacity="0.075"/>
+    </filter>
+    <!-- Tier-3 Leaf Node subtle lift -->
+    <filter id="sh-leaf" x="-6%" y="-6%" width="112%" height="118%">
+      <feDropShadow dx="0" dy="0.9" stdDeviation="1.4" flood-color="#262B31" flood-opacity="0.06"/>
+    </filter>
+    <!-- 3D Feature-map Slice bare drop shadow (NO white border!) -->
+    <filter id="sh-slice" x="-14%" y="-14%" width="132%" height="132%">
+      <feDropShadow dx="1.2" dy="1.6" stdDeviation="1.8" flood-color="#262B31" flood-opacity="0.16"/>
+    </filter>
+
+    <!-- Semantic Arrowheads -->
+    <marker id="arrow-fwd" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.2" markerHeight="6.2" orient="auto-start-reverse">
+      <path d="M 1.2 1.8 L 8.8 5 L 1.2 8.2 z" fill="#3D444E"/>
+    </marker>
+    <marker id="arrow-sg" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.0" markerHeight="6.0" orient="auto-start-reverse">
+      <path d="M 1.2 1.8 L 8.8 5 L 1.2 8.2 z" fill="#58606A"/>
+    </marker>
+    <marker id="arrow-loss" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.0" markerHeight="6.0" orient="auto-start-reverse">
+      <path d="M 1.2 1.8 L 8.8 5 L 1.2 8.2 z" fill="#9A525C"/>
+    </marker>
+  </defs>
+  <rect x="0" y="0" width="1540.3" height="857.6" fill="#FFFFFF" stroke="none"/>
+  <g>
+  <rect x="24.0" y="18.0" width="530.9" height="26.0" rx="8" fill="#ECEBE8" stroke="none" filter="url(#sh-leaf)"/>
+  <circle cx="41.5" cy="31.0" r="7.5" fill="#FFFFFF" stroke="none" filter="url(#sh-leaf)"/>
+  <text xml:space="preserve" x="41.5" y="31.0" text-anchor="middle" dominant-baseline="central" fill="#262B31" font-size="10.0" font-weight="700" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>⊕</tspan></text>
+  <text xml:space="preserve" x="53.5" y="31.0" text-anchor="start" dominant-baseline="central" fill="#424A54" font-size="9.8" font-weight="600" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>Residual Add</tspan></text>
+  <line x1="124.4" y1="25.0" x2="124.4" y2="37.0" stroke="#DCD9D2" stroke-width="1.0"/>
+  <circle cx="137.9" cy="31.0" r="7.5" fill="#FFFFFF" stroke="none" filter="url(#sh-leaf)"/>
+  <text xml:space="preserve" x="137.9" y="31.0" text-anchor="middle" dominant-baseline="central" fill="#262B31" font-size="10.0" font-weight="700" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>⊙</tspan></text>
+  <text xml:space="preserve" x="149.9" y="31.0" text-anchor="start" dominant-baseline="central" fill="#424A54" font-size="9.8" font-weight="600" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>Hadamard Gate</tspan></text>
+  <line x1="232.6" y1="25.0" x2="232.6" y2="37.0" stroke="#DCD9D2" stroke-width="1.0"/>
+  <path d="M 245.6 25.0 C 249.8 29.8, 250.0 35.8, 245.6 36.6 C 241.2 35.8, 241.4 29.8, 245.6 25.0 Z" fill="#E6CCB7" stroke="#9A525C" stroke-width="1.1"/>
+  <text xml:space="preserve" x="256.6" y="31.0" text-anchor="start" dominant-baseline="central" fill="#424A54" font-size="9.8" font-weight="600" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>Trainable</tspan></text>
+  <line x1="312.1" y1="25.0" x2="312.1" y2="37.0" stroke="#DCD9D2" stroke-width="1.0"/>
+  <line x1="318.1" y1="31.0" x2="340.1" y2="31.0" stroke="#3D444E" stroke-width="1.55" marker-end="url(#arrow-fwd)"/>
+  <text xml:space="preserve" x="345.1" y="31.0" text-anchor="start" dominant-baseline="central" fill="#424A54" font-size="9.8" font-weight="600" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>Forward Flow</tspan></text>
+  <line x1="422.8" y1="25.0" x2="422.8" y2="37.0" stroke="#DCD9D2" stroke-width="1.0"/>
+  <line x1="428.8" y1="31.0" x2="450.8" y2="31.0" stroke="#58606A" stroke-width="1.40" stroke-dasharray="4.5 3" marker-end="url(#arrow-sg)"/>
+  <text xml:space="preserve" x="455.8" y="31.0" text-anchor="start" dominant-baseline="central" fill="#424A54" font-size="9.8" font-weight="600" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>Parameter / Zoom</tspan></text>
+</g>
+  <text xml:space="preserve" x="1516.3" y="31.0" text-anchor="end" dominant-baseline="central" fill="#58606A" font-size="12.0" font-weight="700" font-family="'Liberation Serif', Georgia, 'Times New Roman', serif" font-style="italic"><tspan>Mamba · Selective State Space Model (S6)</tspan></text>
+  <rect x="24.0" y="173.2" width="267.6" height="551.2" rx="12" fill="#ECEBE8" stroke="none" filter="url(#sh-zone)"/>
+  <text xml:space="preserve" x="40.0" y="191.2" text-anchor="start" dominant-baseline="central" fill="#262B31" font-size="14.0" font-weight="700" font-family="'Liberation Serif', Georgia, 'Times New Roman', serif" font-style="italic"><tspan>(a) Macro Backbone</tspan></text>
+  <rect x="202.2" y="181.7" width="75.4" height="19.0" rx="9.5" fill="#FFFFFF" stroke="none" filter="url(#sh-leaf)"/>
+  <text xml:space="preserve" x="239.9" y="191.2" text-anchor="middle" dominant-baseline="central" fill="#262B31" font-size="9.8" font-weight="700" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>ℤ</tspan><tspan font-size="7.25" font-style="normal" dy="-3.33">B×L</tspan><tspan dy="3.33"> → ℝ</tspan><tspan font-size="7.25" font-style="normal" dy="-3.33">B×L×V</tspan></text>
+  <rect x="38.0" y="207.2" width="239.6" height="503.2" rx="9" fill="#FFFFFF" stroke="none" filter="url(#sh-card)"/>
+  <rect x="74.8" y="362.7" width="166.0" height="102.0" rx="8.5" fill="#E8EFEA" stroke="none" filter="url(#sh-leaf)"/>
+  <text xml:space="preserve" x="84.8" y="374.7" text-anchor="start" dominant-baseline="central" fill="#2D4D3B" font-size="10.4" font-weight="700" font-family="'Liberation Serif', Georgia, 'Times New Roman', serif" font-style="italic"><tspan>SSM Stack</tspan></text>
+  <rect x="183.1" y="367.2" width="49.7" height="17.0" rx="8.5" fill="#FFFFFF" stroke="none" filter="url(#sh-leaf)"/>
+  <text xml:space="preserve" x="208.0" y="375.7" text-anchor="middle" dominant-baseline="central" fill="#262B31" font-size="9.6" font-weight="700" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>× L</tspan><tspan font-size="7.1" font-style="normal" dy="2.69">layers</tspan></text>
+  <rect x="337.6" y="58.0" width="483.9" height="781.6" rx="12" fill="#F3ECE3" stroke="none" filter="url(#sh-zone)"/>
+  <text xml:space="preserve" x="353.6" y="76.0" text-anchor="start" dominant-baseline="central" fill="#5C3C28" font-size="14.0" font-weight="700" font-family="'Liberation Serif', Georgia, 'Times New Roman', serif" font-style="italic"><tspan>(b) Gated Mamba Block</tspan></text>
+  <rect x="726.1" y="66.5" width="81.4" height="19.0" rx="9.5" fill="#FFFFFF" stroke="none" filter="url(#sh-leaf)"/>
+  <text xml:space="preserve" x="766.8" y="76.0" text-anchor="middle" dominant-baseline="central" fill="#5C3C28" font-size="9.8" font-weight="700" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>Expand E = 2D</tspan></text>
+  <rect x="351.6" y="92.0" width="455.9" height="733.6" rx="9" fill="#FFFFFF" stroke="none" filter="url(#sh-card)"/>
+  <rect x="867.5" y="138.7" width="648.8" height="620.2" rx="12" fill="#E8EFEA" stroke="none" filter="url(#sh-zone)"/>
+  <text xml:space="preserve" x="883.5" y="156.7" text-anchor="start" dominant-baseline="central" fill="#2D4D3B" font-size="14.0" font-weight="700" font-family="'Liberation Serif', Georgia, 'Times New Roman', serif" font-style="italic"><tspan>(c) Selective SSM (S6)</tspan></text>
+  <rect x="1394.9" y="147.2" width="107.5" height="19.0" rx="9.5" fill="#FFFFFF" stroke="none" filter="url(#sh-leaf)"/>
+  <text xml:space="preserve" x="1448.6" y="156.7" text-anchor="middle" dominant-baseline="central" fill="#2D4D3B" font-size="9.8" font-weight="700" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>ZOH Discretization</tspan></text>
+  <rect x="881.5" y="172.7" width="620.8" height="572.2" rx="9" fill="#FFFFFF" stroke="none" filter="url(#sh-card)"/>
+  <path d="M 240.8 413.7 L 308.6 413.7 Q 314.6 413.7 314.6 419.7 L 314.6 442.8 Q 314.6 448.8 320.6 448.8 L 336.1 448.8" fill="none" stroke="#58606A" stroke-width="1.35" stroke-dasharray="4.5 3" stroke-linecap="round" marker-end="url(#arrow-sg)"/>
+  <circle cx="240.8" cy="413.7" r="2.8" fill="#58606A"/>
+  <path d="M 785.6 525.4 L 838.5 525.4 Q 844.5 525.4 844.5 519.4 L 844.5 454.8 Q 844.5 448.8 850.5 448.8 L 866.0 448.8" fill="none" stroke="#58606A" stroke-width="1.35" stroke-dasharray="4.5 3" stroke-linecap="round" marker-end="url(#arrow-sg)"/>
+  <circle cx="785.6" cy="525.4" r="2.8" fill="#58606A"/>
+  <path d="M 157.8 269.2 L 157.8 303.2" fill="none" stroke="#3D444E" stroke-width="1.55" stroke-linecap="round" marker-end="url(#arrow-fwd)"/>
+  <path d="M 157.8 349.2 L 157.8 400.7" fill="none" stroke="#3D444E" stroke-width="1.55" stroke-linecap="round" marker-end="url(#arrow-fwd)"/>
+  <path d="M 157.8 446.7 L 157.8 498.3" fill="none" stroke="#3D444E" stroke-width="1.55" stroke-linecap="round" marker-end="url(#arrow-fwd)"/>
+  <path d="M 157.8 536.3 L 157.8 572.3" fill="none" stroke="#3D444E" stroke-width="1.55" stroke-linecap="round" marker-end="url(#arrow-fwd)"/>
+  <path d="M 157.8 618.3 L 157.8 648.4" fill="none" stroke="#3D444E" stroke-width="1.55" stroke-linecap="round" marker-end="url(#arrow-fwd)"/>
+  <rect x="94.8" y="227.2" width="126.0" height="42.0" rx="6.0" fill="#DCD9D2" stroke="none" filter="url(#sh-leaf)"/>
+  <text xml:space="preserve" x="157.8" y="240.7" text-anchor="middle" dominant-baseline="central" fill="#262B31" font-size="11.2" font-weight="700" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>Input Tokens x</tspan></text>
+  <text xml:space="preserve" x="157.8" y="256.7" text-anchor="middle" dominant-baseline="central" fill="#424A54" font-size="9.8" font-weight="500" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>x ∈ ℤ</tspan><tspan font-size="7.25" font-style="normal" dy="-3.33">B × L</tspan></text>
+  <rect x="87.3" y="303.2" width="141.1" height="46.0" rx="7.5" fill="#D2DEE8" stroke="none" filter="url(#sh-leaf)"/>
+  <text xml:space="preserve" x="152.8" y="318.7" text-anchor="middle" dominant-baseline="central" fill="#2F4A62" font-size="11.2" font-weight="700" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>Token Embedding</tspan></text>
+  <text xml:space="preserve" x="152.8" y="334.7" text-anchor="middle" dominant-baseline="central" fill="#424A54" font-size="9.8" font-weight="500" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>H</tspan><tspan font-size="7.25" font-style="normal" dy="-3.33">(0)</tspan><tspan dy="3.33"> = W</tspan><tspan font-size="7.25" font-style="normal" dy="2.74">E</tspan><tspan dy="-2.74">[x]</tspan></text>
+  <path d="M 216.4 321.0 C 220.0 325.2, 220.2 330.4, 216.4 331.0 C 212.6 330.4, 212.8 325.2, 216.4 321.0 Z" fill="#E6CCB7" stroke="#9A525C" stroke-width="1.05"/>
+  <rect x="92.8" y="400.7" width="130.0" height="46.0" rx="7.5" fill="#BAD1CC" stroke="none" filter="url(#sh-leaf)"/>
+  <text xml:space="preserve" x="152.8" y="416.2" text-anchor="middle" dominant-baseline="central" fill="#2D4D3B" font-size="11.2" font-weight="700" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>Mamba Layer</tspan></text>
+  <text xml:space="preserve" x="152.8" y="432.2" text-anchor="middle" dominant-baseline="central" fill="#424A54" font-size="9.8" font-weight="500" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>H</tspan><tspan font-size="7.25" font-style="normal" dy="-3.33">(ℓ)</tspan><tspan dy="3.33"> = ℳ</tspan><tspan font-size="7.25" font-style="normal" dy="-3.33">(ℓ)</tspan><tspan dy="3.33">(H</tspan><tspan font-size="7.25" font-style="normal" dy="-3.33">(ℓ-1)</tspan><tspan dy="3.33">)</tspan></text>
+  <path d="M 210.8 418.5 C 214.4 422.7, 214.6 427.9, 210.8 428.5 C 207.0 427.9, 207.2 422.7, 210.8 418.5 Z" fill="#E6CCB7" stroke="#9A525C" stroke-width="1.05"/>
+  <rect x="101.6" y="498.3" width="112.4" height="38.0" rx="19.0" fill="#E8DAB6" stroke="none" filter="url(#sh-leaf)"/>
+  <text xml:space="preserve" x="157.8" y="509.8" text-anchor="middle" dominant-baseline="central" fill="#5C3C28" font-size="10.8" font-weight="700" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>Final RMSNorm</tspan></text>
+  <g><text xml:space="preserve" x="157.8" y="525.8" text-anchor="middle" dominant-baseline="central" fill="#424A54" font-size="9.8" font-weight="500" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>H</tspan><tspan> = RMSNorm(H</tspan><tspan font-size="7.25" font-style="normal" dy="-3.33">(N)</tspan><tspan dy="3.33">)</tspan></text><path d="M 114.7 522.5 L 117.9 520.3 L 121.1 522.5" fill="none" stroke="#424A54" stroke-width="0.95" stroke-linecap="round" stroke-linejoin="round"/></g>
+  <rect x="92.8" y="572.3" width="130.0" height="46.0" rx="7.5" fill="#D2DEE8" stroke="none" filter="url(#sh-leaf)"/>
+  <text xml:space="preserve" x="152.8" y="587.8" text-anchor="middle" dominant-baseline="central" fill="#2F4A62" font-size="11.2" font-weight="700" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>LM Head</tspan></text>
+  <g><text xml:space="preserve" x="152.8" y="603.8" text-anchor="middle" dominant-baseline="central" fill="#424A54" font-size="9.8" font-weight="500" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>Y = </tspan><tspan>H</tspan><tspan> W</tspan><tspan font-size="7.25" font-style="normal" dy="2.74">head</tspan></text><path d="M 146.0 600.5 L 149.2 598.3 L 152.4 600.5" fill="none" stroke="#424A54" stroke-width="0.95" stroke-linecap="round" stroke-linejoin="round"/></g>
+  <path d="M 210.8 590.1 C 214.4 594.3, 214.6 599.5, 210.8 600.1 C 207.0 599.5, 207.2 594.3, 210.8 590.1 Z" fill="#E6CCB7" stroke="#9A525C" stroke-width="1.05"/>
+  <rect x="94.8" y="648.4" width="126.0" height="42.0" rx="6.0" fill="#DCD9D2" stroke="none" filter="url(#sh-leaf)"/>
+  <text xml:space="preserve" x="157.8" y="661.9" text-anchor="middle" dominant-baseline="central" fill="#262B31" font-size="11.2" font-weight="700" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>Logits Y</tspan></text>
+  <text xml:space="preserve" x="157.8" y="677.9" text-anchor="middle" dominant-baseline="central" fill="#424A54" font-size="9.8" font-weight="500" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>Y ∈ ℝ</tspan><tspan font-size="7.25" font-style="normal" dy="-3.33">B × L × V</tspan></text>
+  <rect x="133.4" y="353.6" width="48.9" height="16.0" rx="4" fill="#FFFFFF" fill-opacity="0.95" stroke="none"/>
+  <text xml:space="preserve" x="157.8" y="361.6" text-anchor="middle" dominant-baseline="central" fill="#3D444E" font-size="9.6" font-weight="600" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>[B, L, D]</tspan></text>
+  <rect x="133.4" y="477.9" width="48.9" height="16.0" rx="4" fill="#FFFFFF" fill-opacity="0.95" stroke="none"/>
+  <text xml:space="preserve" x="157.8" y="485.9" text-anchor="middle" dominant-baseline="central" fill="#3D444E" font-size="9.6" font-weight="600" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>[B, L, D]</tspan></text>
+  <rect x="133.4" y="625.4" width="48.9" height="16.0" rx="4" fill="#FFFFFF" fill-opacity="0.95" stroke="none"/>
+  <text xml:space="preserve" x="157.8" y="633.4" text-anchor="middle" dominant-baseline="central" fill="#3D444E" font-size="9.6" font-weight="600" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>[B, L, V]</tspan></text>
+  <path d="M 616.9 154.0 L 616.9 177.6" fill="none" stroke="#3D444E" stroke-width="1.55" stroke-linecap="round"/>
+  <path d="M 616.9 177.6 L 616.9 209.5" fill="none" stroke="#3D444E" stroke-width="1.55" stroke-linecap="round" marker-end="url(#arrow-fwd)"/>
+  <path d="M 616.9 177.6 L 409.1 177.6 Q 403.6 177.6 403.6 183.1 L 403.6 717.9 Q 403.6 723.4 409.1 723.4 L 603.4 723.4" fill="none" stroke="#3D444E" stroke-width="1.55" stroke-linecap="round" marker-end="url(#arrow-fwd)"/>
+  <path d="M 616.9 236.5 L 616.9 264.8" fill="none" stroke="#3D444E" stroke-width="1.55" stroke-linecap="round" marker-end="url(#arrow-fwd)"/>
+  <path d="M 616.9 310.8 L 616.9 338.2" fill="none" stroke="#3D444E" stroke-width="1.55" stroke-linecap="round"/>
+  <path d="M 616.9 338.2 L 704.3 338.2 Q 709.8 338.2 709.8 343.7 L 709.8 369.2" fill="none" stroke="#3D444E" stroke-width="1.55" stroke-linecap="round" marker-end="url(#arrow-fwd)"/>
+  <path d="M 616.9 338.2 L 529.5 338.2 Q 524.0 338.2 524.0 343.7 L 524.0 442.1" fill="none" stroke="#3D444E" stroke-width="1.55" stroke-linecap="round" marker-end="url(#arrow-fwd)"/>
+  <path d="M 709.8 415.2 L 709.8 442.1" fill="none" stroke="#3D444E" stroke-width="1.55" stroke-linecap="round" marker-end="url(#arrow-fwd)"/>
+  <path d="M 709.8 469.1 L 709.8 502.4" fill="none" stroke="#3D444E" stroke-width="1.55" stroke-linecap="round" marker-end="url(#arrow-fwd)"/>
+  <path d="M 709.8 548.4 L 709.8 588.3 Q 709.8 593.8 704.3 593.8 L 630.4 593.8" fill="none" stroke="#3D444E" stroke-width="1.55" stroke-linecap="round" marker-end="url(#arrow-fwd)"/>
+  <path d="M 524.0 469.1 L 524.0 588.3 Q 524.0 593.8 529.5 593.8 L 603.4 593.8" fill="none" stroke="#3D444E" stroke-width="1.55" stroke-linecap="round" marker-end="url(#arrow-fwd)"/>
+  <path d="M 616.9 607.3 L 616.9 635.6" fill="none" stroke="#3D444E" stroke-width="1.55" stroke-linecap="round" marker-end="url(#arrow-fwd)"/>
+  <path d="M 616.9 681.6 L 616.9 709.9" fill="none" stroke="#3D444E" stroke-width="1.55" stroke-linecap="round" marker-end="url(#arrow-fwd)"/>
+  <path d="M 616.9 736.9 L 616.9 763.6" fill="none" stroke="#3D444E" stroke-width="1.55" stroke-linecap="round" marker-end="url(#arrow-fwd)"/>
+  <rect x="553.9" y="112.0" width="126.0" height="42.0" rx="6.0" fill="#DCD9D2" stroke="none" filter="url(#sh-leaf)"/>
+  <text xml:space="preserve" x="616.9" y="125.5" text-anchor="middle" dominant-baseline="central" fill="#262B31" font-size="11.2" font-weight="700" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>Input H</tspan><tspan font-size="8.29" font-style="normal" dy="-3.81">(ℓ-1)</tspan></text>
+  <text xml:space="preserve" x="616.9" y="141.5" text-anchor="middle" dominant-baseline="central" fill="#424A54" font-size="9.8" font-weight="500" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>ℝ</tspan><tspan font-size="7.25" font-style="normal" dy="-3.33">B × L × D</tspan></text>
+  <circle cx="616.9" cy="177.6" r="2.9" fill="#3D444E"/>
+  <rect x="566.7" y="209.5" width="100.4" height="27.0" rx="13.5" fill="#E8DAB6" stroke="none" filter="url(#sh-leaf)"/>
+  <text xml:space="preserve" x="616.9" y="223.0" text-anchor="middle" dominant-baseline="central" fill="#5C3C28" font-size="10.8" font-weight="700" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>Pre-RMSNorm</tspan></text>
+  <rect x="548.2" y="264.8" width="137.4" height="46.0" rx="7.5" fill="#D2DEE8" stroke="none" filter="url(#sh-leaf)"/>
+  <text xml:space="preserve" x="611.9" y="280.3" text-anchor="middle" dominant-baseline="central" fill="#2F4A62" font-size="11.2" font-weight="700" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>In Proj + Chunk</tspan></text>
+  <text xml:space="preserve" x="611.9" y="296.3" text-anchor="middle" dominant-baseline="central" fill="#424A54" font-size="9.8" font-weight="500" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>D → 2E ⇒ (u, z)</tspan></text>
+  <path d="M 673.6 282.6 C 677.2 286.8, 677.4 292.0, 673.6 292.6 C 669.8 292.0, 670.0 286.8, 673.6 282.6 Z" fill="#E6CCB7" stroke="#9A525C" stroke-width="1.05"/>
+  <circle cx="616.9" cy="338.2" r="2.9" fill="#3D444E"/>
+  <rect x="635.5" y="369.2" width="148.6" height="46.0" rx="7.5" fill="#E6CCB7" stroke="none" filter="url(#sh-leaf)"/>
+  <text xml:space="preserve" x="704.8" y="384.7" text-anchor="middle" dominant-baseline="central" fill="#5C3C28" font-size="11.2" font-weight="700" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>Causal DW-Conv1D</tspan></text>
+  <text xml:space="preserve" x="704.8" y="400.7" text-anchor="middle" dominant-baseline="central" fill="#424A54" font-size="9.8" font-weight="500" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>k=4, groups=E</tspan></text>
+  <path d="M 772.1 387.0 C 775.7 391.2, 775.9 396.4, 772.1 397.0 C 768.3 396.4, 768.5 391.2, 772.1 387.0 Z" fill="#E6CCB7" stroke="#9A525C" stroke-width="1.05"/>
+  <rect x="663.8" y="442.1" width="92.0" height="27.0" rx="13.5" fill="#E4C4C9" stroke="none" filter="url(#sh-leaf)"/>
+  <text xml:space="preserve" x="709.8" y="455.6" text-anchor="middle" dominant-baseline="central" fill="#9A525C" font-size="10.8" font-weight="700" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>SiLU (σ)</tspan></text>
+  <rect x="634.1" y="502.4" width="151.5" height="46.0" rx="7.5" fill="#BAD1CC" stroke="none" filter="url(#sh-leaf)"/>
+  <text xml:space="preserve" x="704.8" y="517.9" text-anchor="middle" dominant-baseline="central" fill="#2D4D3B" font-size="11.2" font-weight="700" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>Selective SSM (S6)</tspan></text>
+  <text xml:space="preserve" x="704.8" y="533.9" text-anchor="middle" dominant-baseline="central" fill="#424A54" font-size="9.8" font-weight="500" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>y = Scan(x; Δ, B, C)</tspan></text>
+  <path d="M 773.5 520.2 C 777.1 524.4, 777.3 529.6, 773.5 530.2 C 769.8 529.6, 769.9 524.4, 773.5 520.2 Z" fill="#E6CCB7" stroke="#9A525C" stroke-width="1.05"/>
+  <rect x="477.4" y="442.1" width="93.4" height="27.0" rx="13.5" fill="#E4C4C9" stroke="none" filter="url(#sh-leaf)"/>
+  <text xml:space="preserve" x="524.0" y="455.6" text-anchor="middle" dominant-baseline="central" fill="#9A525C" font-size="10.8" font-weight="700" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>Gate SiLU(z)</tspan></text>
+  <circle cx="616.9" cy="593.8" r="13.5" fill="#FFFFFF" stroke="none" filter="url(#sh-card)"/>
+  <text xml:space="preserve" x="616.9" y="593.8" text-anchor="middle" dominant-baseline="central" fill="#262B31" font-size="13.5" font-weight="700" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>⊙</tspan></text>
+  <rect x="550.8" y="635.6" width="132.2" height="46.0" rx="7.5" fill="#D2DEE8" stroke="none" filter="url(#sh-leaf)"/>
+  <text xml:space="preserve" x="611.9" y="651.1" text-anchor="middle" dominant-baseline="central" fill="#2F4A62" font-size="11.2" font-weight="700" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>Out Projection</tspan></text>
+  <text xml:space="preserve" x="611.9" y="667.1" text-anchor="middle" dominant-baseline="central" fill="#424A54" font-size="9.8" font-weight="500" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>E → D</tspan></text>
+  <path d="M 671.0 653.4 C 674.6 657.6, 674.8 662.8, 671.0 663.4 C 667.2 662.8, 667.4 657.6, 671.0 653.4 Z" fill="#E6CCB7" stroke="#9A525C" stroke-width="1.05"/>
+  <circle cx="616.9" cy="723.4" r="13.5" fill="#FFFFFF" stroke="none" filter="url(#sh-card)"/>
+  <text xml:space="preserve" x="616.9" y="723.4" text-anchor="middle" dominant-baseline="central" fill="#262B31" font-size="13.5" font-weight="700" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>⊕</tspan></text>
+  <rect x="553.9" y="763.6" width="126.0" height="42.0" rx="6.0" fill="#DCD9D2" stroke="none" filter="url(#sh-leaf)"/>
+  <text xml:space="preserve" x="616.9" y="777.1" text-anchor="middle" dominant-baseline="central" fill="#262B31" font-size="11.2" font-weight="700" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>Output H</tspan><tspan font-size="8.29" font-style="normal" dy="-3.81">(ℓ)</tspan></text>
+  <text xml:space="preserve" x="616.9" y="793.1" text-anchor="middle" dominant-baseline="central" fill="#424A54" font-size="9.8" font-weight="500" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>ℝ</tspan><tspan font-size="7.25" font-style="normal" dy="-3.33">B × L × D</tspan></text>
+  <rect x="379.0" y="442.5" width="49.4" height="16.0" rx="4" fill="#FFFFFF" fill-opacity="0.95" stroke="none"/>
+  <text xml:space="preserve" x="403.6" y="450.5" text-anchor="middle" dominant-baseline="central" fill="#3D444E" font-size="9.6" font-weight="600" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>Residual</tspan></text>
+  <rect x="589.8" y="316.5" width="54.2" height="16.0" rx="4" fill="#FFFFFF" fill-opacity="0.95" stroke="none"/>
+  <text xml:space="preserve" x="616.9" y="324.5" text-anchor="middle" dominant-baseline="central" fill="#3D444E" font-size="9.6" font-weight="600" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>[B, L, 2E]</tspan></text>
+  <rect x="637.9" y="330.2" width="50.9" height="16.0" rx="4" fill="#FFFFFF" fill-opacity="0.95" stroke="none"/>
+  <text xml:space="preserve" x="663.4" y="338.2" text-anchor="middle" dominant-baseline="central" fill="#3D444E" font-size="9.6" font-weight="600" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>u [B,L,E]</tspan></text>
+  <rect x="498.6" y="382.1" width="50.9" height="16.0" rx="4" fill="#FFFFFF" fill-opacity="0.95" stroke="none"/>
+  <text xml:space="preserve" x="524.0" y="390.1" text-anchor="middle" dominant-baseline="central" fill="#3D444E" font-size="9.6" font-weight="600" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>z [B,L,E]</tspan></text>
+  <rect x="592.5" y="613.5" width="48.9" height="16.0" rx="4" fill="#FFFFFF" fill-opacity="0.95" stroke="none"/>
+  <text xml:space="preserve" x="616.9" y="621.5" text-anchor="middle" dominant-baseline="central" fill="#3D444E" font-size="9.6" font-weight="600" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>[B, L, E]</tspan></text>
+  <path d="M 1191.9 234.7 L 1191.9 260.8" fill="none" stroke="#3D444E" stroke-width="1.55" stroke-linecap="round"/>
+  <path d="M 1191.9 260.8 L 1191.9 295.6" fill="none" stroke="#3D444E" stroke-width="1.55" stroke-linecap="round" marker-end="url(#arrow-fwd)"/>
+  <path d="M 1191.9 260.8 L 939.0 260.8 Q 933.5 260.8 933.5 266.3 L 933.5 632.3 Q 933.5 637.8 939.0 637.8 L 1178.4 637.8" fill="none" stroke="#3D444E" stroke-width="1.55" stroke-linecap="round" marker-end="url(#arrow-fwd)"/>
+  <path d="M 1191.9 341.6 L 1191.9 352.6 Q 1191.9 358.1 1186.4 358.1 L 1058.0 358.1 Q 1052.5 358.1 1052.5 363.6 L 1052.5 374.6" fill="none" stroke="#58606A" stroke-width="1.40" stroke-linecap="round" stroke-dasharray="4.5 3" marker-end="url(#arrow-sg)"/>
+  <path d="M 1191.9 341.6 L 1191.9 456.7" fill="none" stroke="#58606A" stroke-width="1.40" stroke-linecap="round" stroke-dasharray="4.5 3" marker-end="url(#arrow-sg)"/>
+  <path d="M 1264.8 318.6 L 1444.8 318.6 Q 1450.3 318.6 1450.3 324.1 L 1450.3 557.8 Q 1450.3 563.3 1444.8 563.3 L 1265.9 563.3" fill="none" stroke="#58606A" stroke-width="1.40" stroke-linecap="round" stroke-dasharray="4.5 3" marker-end="url(#arrow-sg)"/>
+  <path d="M 1052.5 420.6 L 1052.5 433.2 Q 1052.5 438.7 1058.0 438.7 L 1186.4 438.7 Q 1191.9 438.7 1191.9 444.2 L 1191.9 456.7" fill="none" stroke="#3D444E" stroke-width="1.55" stroke-linecap="round" marker-end="url(#arrow-fwd)"/>
+  <path d="M 1338.1 420.6 L 1338.1 433.2 Q 1338.1 438.7 1332.6 438.7 L 1197.4 438.7 Q 1191.9 438.7 1191.9 444.2 L 1191.9 456.7" fill="none" stroke="#3D444E" stroke-width="1.55" stroke-linecap="round" marker-end="url(#arrow-fwd)"/>
+  <path d="M 1191.9 502.7 L 1191.9 540.3" fill="none" stroke="#3D444E" stroke-width="1.55" stroke-linecap="round" marker-end="url(#arrow-fwd)"/>
+  <path d="M 1191.9 586.3 L 1191.9 624.3" fill="none" stroke="#3D444E" stroke-width="1.55" stroke-linecap="round" marker-end="url(#arrow-fwd)"/>
+  <path d="M 1191.9 651.3 L 1191.9 682.9" fill="none" stroke="#3D444E" stroke-width="1.55" stroke-linecap="round" marker-end="url(#arrow-fwd)"/>
+  <rect x="1128.9" y="192.7" width="126.0" height="42.0" rx="6.0" fill="#DCD9D2" stroke="none" filter="url(#sh-leaf)"/>
+  <text xml:space="preserve" x="1191.9" y="206.2" text-anchor="middle" dominant-baseline="central" fill="#262B31" font-size="11.2" font-weight="700" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>Activated x</tspan></text>
+  <text xml:space="preserve" x="1191.9" y="222.2" text-anchor="middle" dominant-baseline="central" fill="#424A54" font-size="9.8" font-weight="500" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>x ∈ ℝ</tspan><tspan font-size="7.25" font-style="normal" dy="-3.33">B × L × E</tspan></text>
+  <circle cx="1191.9" cy="260.8" r="2.9" fill="#3D444E"/>
+  <rect x="1119.1" y="295.6" width="145.7" height="46.0" rx="7.5" fill="#D2DEE8" stroke="none" filter="url(#sh-leaf)"/>
+  <text xml:space="preserve" x="1186.9" y="311.1" text-anchor="middle" dominant-baseline="central" fill="#2F4A62" font-size="11.2" font-weight="700" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>Selection Proj W</tspan><tspan font-size="8.29" font-style="normal" dy="3.14">x</tspan></text>
+  <text xml:space="preserve" x="1186.9" y="327.1" text-anchor="middle" dominant-baseline="central" fill="#424A54" font-size="9.8" font-weight="500" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>E → R + 2N ⇒ (δ, B, C)</tspan></text>
+  <path d="M 1252.8 313.4 C 1256.4 317.6, 1256.6 322.8, 1252.8 323.4 C 1249.0 322.8, 1249.2 317.6, 1252.8 313.4 Z" fill="#E6CCB7" stroke="#9A525C" stroke-width="1.05"/>
+  <rect x="987.5" y="374.6" width="130.0" height="46.0" rx="7.5" fill="#E4C4C9" stroke="none" filter="url(#sh-leaf)"/>
+  <text xml:space="preserve" x="1052.5" y="390.1" text-anchor="middle" dominant-baseline="central" fill="#9A525C" font-size="11.2" font-weight="700" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>Step Size Δ</tspan><tspan font-size="8.29" font-style="normal" dy="3.14">t</tspan></text>
+  <text xml:space="preserve" x="1052.5" y="406.1" text-anchor="middle" dominant-baseline="central" fill="#424A54" font-size="9.8" font-weight="500" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>Softplus(δ W</tspan><tspan font-size="7.25" font-style="normal" dy="2.74">Δ</tspan><tspan dy="-2.74"> + b</tspan><tspan font-size="7.25" font-style="normal" dy="2.74">Δ</tspan><tspan dy="-2.74">)</tspan></text>
+  <rect x="1272.6" y="374.6" width="131.1" height="46.0" rx="7.5" fill="#C2D5C6" stroke="none" filter="url(#sh-leaf)"/>
+  <text xml:space="preserve" x="1338.1" y="390.1" text-anchor="middle" dominant-baseline="central" fill="#2D4D3B" font-size="11.2" font-weight="700" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>HiPPO Matrix A</tspan></text>
+  <text xml:space="preserve" x="1338.1" y="406.1" text-anchor="middle" dominant-baseline="central" fill="#424A54" font-size="9.8" font-weight="500" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>A = -exp(A</tspan><tspan font-size="7.25" font-style="normal" dy="2.74">log</tspan><tspan dy="-2.74">) ∈ ℝ</tspan><tspan font-size="7.25" font-style="normal" dy="-3.33">E × N</tspan></text>
+  <rect x="1104.4" y="456.7" width="175.1" height="46.0" rx="7.5" fill="#BAD1CC" stroke="none" filter="url(#sh-leaf)"/>
+  <text xml:space="preserve" x="1191.9" y="472.2" text-anchor="middle" dominant-baseline="central" fill="#2D4D3B" font-size="11.2" font-weight="700" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>ZOH Discretize</tspan></text>
+  <text xml:space="preserve" x="1191.9" y="488.2" text-anchor="middle" dominant-baseline="central" fill="#424A54" font-size="9.8" font-weight="500" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>A̅</tspan><tspan font-size="7.25" font-style="normal" dy="2.74">t</tspan><tspan dy="-2.74"> = exp(Δ</tspan><tspan font-size="7.25" font-style="normal" dy="2.74">t</tspan><tspan dy="-2.74"> ⊗ A),  B̅</tspan><tspan font-size="7.25" font-style="normal" dy="2.74">t</tspan><tspan dy="-2.74"> = Δ</tspan><tspan font-size="7.25" font-style="normal" dy="2.74">t</tspan><tspan dy="-2.74"> ⊗ B</tspan><tspan font-size="7.25" font-style="normal" dy="2.74">t</tspan></text>
+  <rect x="1118.0" y="540.3" width="147.8" height="46.0" rx="7.5" fill="#BAD1CC" stroke="none" filter="url(#sh-leaf)"/>
+  <text xml:space="preserve" x="1191.9" y="555.8" text-anchor="middle" dominant-baseline="central" fill="#2D4D3B" font-size="11.2" font-weight="700" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>Selective State Scan</tspan></text>
+  <text xml:space="preserve" x="1191.9" y="571.8" text-anchor="middle" dominant-baseline="central" fill="#424A54" font-size="9.8" font-weight="500" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>h</tspan><tspan font-size="7.25" font-style="normal" dy="2.74">t</tspan><tspan dy="-2.74"> = A̅</tspan><tspan font-size="7.25" font-style="normal" dy="2.74">t</tspan><tspan dy="-2.74"> ⊙ h</tspan><tspan font-size="7.25" font-style="normal" dy="2.74">t-1</tspan><tspan dy="-2.74"> + B̅</tspan><tspan font-size="7.25" font-style="normal" dy="2.74">t</tspan><tspan dy="-2.74"> x</tspan><tspan font-size="7.25" font-style="normal" dy="2.74">t</tspan></text>
+  <circle cx="1191.9" cy="637.8" r="13.5" fill="#FFFFFF" stroke="none" filter="url(#sh-card)"/>
+  <text xml:space="preserve" x="1191.9" y="637.8" text-anchor="middle" dominant-baseline="central" fill="#262B31" font-size="13.5" font-weight="700" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>⊕</tspan></text>
+  <rect x="1128.9" y="682.9" width="126.0" height="42.0" rx="6.0" fill="#DCD9D2" stroke="none" filter="url(#sh-leaf)"/>
+  <text xml:space="preserve" x="1191.9" y="696.4" text-anchor="middle" dominant-baseline="central" fill="#262B31" font-size="11.2" font-weight="700" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>SSM Output y</tspan></text>
+  <text xml:space="preserve" x="1191.9" y="712.4" text-anchor="middle" dominant-baseline="central" fill="#424A54" font-size="9.8" font-weight="500" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>y ∈ ℝ</tspan><tspan font-size="7.25" font-style="normal" dy="-3.33">B × L × E</tspan></text>
+  <rect x="908.6" y="441.3" width="50.0" height="16.0" rx="4" fill="#FFFFFF" fill-opacity="0.95" stroke="none"/>
+  <text xml:space="preserve" x="933.5" y="449.3" text-anchor="middle" dominant-baseline="central" fill="#3D444E" font-size="9.6" font-weight="600" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>D</tspan><tspan font-size="7.1" font-style="normal" dy="2.69">skip</tspan><tspan dy="-2.69"> ⊙ x</tspan></text>
+  <rect x="1096.8" y="350.1" width="50.9" height="16.0" rx="4" fill="#FFFFFF" fill-opacity="0.95" stroke="none"/>
+  <text xml:space="preserve" x="1122.2" y="358.1" text-anchor="middle" dominant-baseline="central" fill="#58606A" font-size="9.6" font-weight="600" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>δ [B,L,R]</tspan></text>
+  <rect x="1165.9" y="391.1" width="52.0" height="16.0" rx="4" fill="#FFFFFF" fill-opacity="0.95" stroke="none"/>
+  <text xml:space="preserve" x="1191.9" y="399.1" text-anchor="middle" dominant-baseline="central" fill="#58606A" font-size="9.6" font-weight="600" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>B [B,L,N]</tspan></text>
+  <rect x="1424.3" y="432.9" width="52.0" height="16.0" rx="4" fill="#FFFFFF" fill-opacity="0.95" stroke="none"/>
+  <text xml:space="preserve" x="1450.3" y="440.9" text-anchor="middle" dominant-baseline="central" fill="#58606A" font-size="9.6" font-weight="600" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>C [B,L,N]</tspan></text>
+  <rect x="1096.2" y="430.7" width="52.0" height="16.0" rx="4" fill="#FFFFFF" fill-opacity="0.95" stroke="none"/>
+  <text xml:space="preserve" x="1122.2" y="438.7" text-anchor="middle" dominant-baseline="central" fill="#3D444E" font-size="9.6" font-weight="600" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>Δ [B,L,E]</tspan></text>
+  <rect x="1161.0" y="513.5" width="61.8" height="16.0" rx="4" fill="#FFFFFF" fill-opacity="0.95" stroke="none"/>
+  <text xml:space="preserve" x="1191.9" y="521.5" text-anchor="middle" dominant-baseline="central" fill="#3D444E" font-size="9.6" font-weight="600" font-family="'Liberation Sans', Arial, 'Helvetica Neue', sans-serif"><tspan>[B, L, E, N]</tspan></text>
+  <g class="interactive-hit-layer">
+    <rect class="arch-hit-node" data-model="mamba.arch" data-node="m_in" x="92.8" y="225.2" width="130.0" height="46.0" rx="10.0" fill="transparent" stroke="transparent" stroke-width="2.2" style="cursor:pointer;"/>
+    <rect class="arch-hit-node" data-model="mamba.arch" data-node="m_emb" x="85.3" y="301.2" width="145.1" height="50.0" rx="10.0" fill="transparent" stroke="transparent" stroke-width="2.2" style="cursor:pointer;"/>
+    <rect class="arch-hit-node" data-model="mamba.arch" data-node="m_layer" x="90.8" y="398.7" width="134.0" height="50.0" rx="10.0" fill="transparent" stroke="transparent" stroke-width="2.2" style="cursor:pointer;"/>
+    <rect class="arch-hit-node" data-model="mamba.arch" data-node="m_fnorm" x="99.6" y="496.3" width="116.4" height="42.0" rx="21.0" fill="transparent" stroke="transparent" stroke-width="2.2" style="cursor:pointer;"/>
+    <rect class="arch-hit-node" data-model="mamba.arch" data-node="m_head" x="90.8" y="570.3" width="134.0" height="50.0" rx="10.0" fill="transparent" stroke="transparent" stroke-width="2.2" style="cursor:pointer;"/>
+    <rect class="arch-hit-node" data-model="mamba.arch" data-node="m_out" x="92.8" y="646.4" width="130.0" height="46.0" rx="10.0" fill="transparent" stroke="transparent" stroke-width="2.2" style="cursor:pointer;"/>
+    <rect class="arch-hit-node" data-model="mamba.arch" data-node="mb_in" x="551.9" y="110.0" width="130.0" height="46.0" rx="10.0" fill="transparent" stroke="transparent" stroke-width="2.2" style="cursor:pointer;"/>
+    <rect class="arch-hit-node" data-model="mamba.arch" data-node="mb_norm" x="564.7" y="207.5" width="104.4" height="31.0" rx="15.5" fill="transparent" stroke="transparent" stroke-width="2.2" style="cursor:pointer;"/>
+    <rect class="arch-hit-node" data-model="mamba.arch" data-node="mb_inproj" x="546.2" y="262.8" width="141.4" height="50.0" rx="10.0" fill="transparent" stroke="transparent" stroke-width="2.2" style="cursor:pointer;"/>
+    <rect class="arch-hit-node" data-model="mamba.arch" data-node="mb_conv" x="633.5" y="367.2" width="152.6" height="50.0" rx="10.0" fill="transparent" stroke="transparent" stroke-width="2.2" style="cursor:pointer;"/>
+    <rect class="arch-hit-node" data-model="mamba.arch" data-node="mb_silu_x" x="661.8" y="440.1" width="96.0" height="31.0" rx="15.5" fill="transparent" stroke="transparent" stroke-width="2.2" style="cursor:pointer;"/>
+    <rect class="arch-hit-node" data-model="mamba.arch" data-node="mb_ssm" x="632.1" y="500.4" width="155.5" height="50.0" rx="10.0" fill="transparent" stroke="transparent" stroke-width="2.2" style="cursor:pointer;"/>
+    <rect class="arch-hit-node" data-model="mamba.arch" data-node="mb_silu_z" x="475.4" y="440.1" width="97.4" height="31.0" rx="15.5" fill="transparent" stroke="transparent" stroke-width="2.2" style="cursor:pointer;"/>
+    <rect class="arch-hit-node" data-model="mamba.arch" data-node="mb_gate_mul" x="601.4" y="578.3" width="31.0" height="31.0" rx="15.5" fill="transparent" stroke="transparent" stroke-width="2.2" style="cursor:pointer;"/>
+    <rect class="arch-hit-node" data-model="mamba.arch" data-node="mb_outproj" x="548.8" y="633.6" width="136.2" height="50.0" rx="10.0" fill="transparent" stroke="transparent" stroke-width="2.2" style="cursor:pointer;"/>
+    <rect class="arch-hit-node" data-model="mamba.arch" data-node="mb_add" x="601.4" y="707.9" width="31.0" height="31.0" rx="15.5" fill="transparent" stroke="transparent" stroke-width="2.2" style="cursor:pointer;"/>
+    <rect class="arch-hit-node" data-model="mamba.arch" data-node="mb_out" x="551.9" y="761.6" width="130.0" height="46.0" rx="10.0" fill="transparent" stroke="transparent" stroke-width="2.2" style="cursor:pointer;"/>
+    <rect class="arch-hit-node" data-model="mamba.arch" data-node="s_in" x="1126.9" y="190.7" width="130.0" height="46.0" rx="10.0" fill="transparent" stroke="transparent" stroke-width="2.2" style="cursor:pointer;"/>
+    <rect class="arch-hit-node" data-model="mamba.arch" data-node="s_xproj" x="1117.1" y="293.6" width="149.7" height="50.0" rx="10.0" fill="transparent" stroke="transparent" stroke-width="2.2" style="cursor:pointer;"/>
+    <rect class="arch-hit-node" data-model="mamba.arch" data-node="s_dt" x="985.5" y="372.6" width="134.0" height="50.0" rx="10.0" fill="transparent" stroke="transparent" stroke-width="2.2" style="cursor:pointer;"/>
+    <rect class="arch-hit-node" data-model="mamba.arch" data-node="s_A" x="1270.6" y="372.6" width="135.1" height="50.0" rx="10.0" fill="transparent" stroke="transparent" stroke-width="2.2" style="cursor:pointer;"/>
+    <rect class="arch-hit-node" data-model="mamba.arch" data-node="s_disc" x="1102.4" y="454.7" width="179.1" height="50.0" rx="10.0" fill="transparent" stroke="transparent" stroke-width="2.2" style="cursor:pointer;"/>
+    <rect class="arch-hit-node" data-model="mamba.arch" data-node="s_scan" x="1116.0" y="538.3" width="151.8" height="50.0" rx="10.0" fill="transparent" stroke="transparent" stroke-width="2.2" style="cursor:pointer;"/>
+    <rect class="arch-hit-node" data-model="mamba.arch" data-node="s_skip" x="1176.4" y="622.3" width="31.0" height="31.0" rx="15.5" fill="transparent" stroke="transparent" stroke-width="2.2" style="cursor:pointer;"/>
+    <rect class="arch-hit-node" data-model="mamba.arch" data-node="s_out" x="1126.9" y="680.9" width="130.0" height="46.0" rx="10.0" fill="transparent" stroke="transparent" stroke-width="2.2" style="cursor:pointer;"/>
+  </g>
+</svg>
+</div>
+      </div>
+
+      <!-- Inspector Card -->
+      <div class="lg:col-span-4 bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-3.5 sticky top-4">
+        <div class="flex items-start justify-between gap-2 border-b border-[var(--border)] pb-2.5">
+          <div>
+            <div id="insp-panel" class="text-xs text-[var(--muted-foreground)]"></div>
+            <h2 id="insp-label" class="text-base font-bold mt-0.5">选择图中节点</h2>
+          </div>
+          <span id="insp-role" class="text-xs font-mono px-2 py-0.5 rounded border border-[var(--border)]"></span>
+        </div>
+
+        <div class="space-y-1">
+          <div class="text-xs font-semibold text-[var(--muted-foreground)]">张量形状变换 (Tensor Shape Mapping)</div>
+          <div class="grid grid-cols-2 gap-2 text-xs font-mono">
+            <div class="p-2 rounded bg-[var(--background)] border border-[var(--border)]">
+              <div class="text-[var(--muted-foreground)] text-xs mb-0.5">Input</div>
+              <div id="insp-in" class="font-semibold break-all"></div>
+            </div>
+            <div class="p-2 rounded bg-[var(--background)] border border-[var(--border)]">
+              <div class="text-[var(--muted-foreground)] text-xs mb-0.5">Output</div>
+              <div id="insp-out" class="font-semibold break-all"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="space-y-1">
+          <div class="text-xs font-semibold text-[var(--muted-foreground)]">数学映射算子 (Formal Operator Equation)</div>
+          <div id="insp-math" class="p-2.5 rounded-lg bg-[var(--background)] border border-[var(--border)] font-mono text-xs leading-relaxed overflow-x-auto"></div>
+        </div>
+
+        <div class="space-y-1">
+          <div class="flex items-center justify-between text-xs">
+            <span class="font-semibold text-[var(--muted-foreground)]">可学习参数量 (Parameters)</span>
+            <span id="insp-params" class="font-mono"></span>
+          </div>
+        </div>
+
+        <div id="insp-desc-wrap" class="space-y-1">
+          <div class="text-xs font-semibold text-[var(--muted-foreground)]">计算机制与数据流说明</div>
+          <p id="insp-desc" class="text-xs leading-relaxed text-[var(--foreground)]"></p>
+        </div>
+
+        <div id="insp-code-wrap" class="space-y-1">
+          <div class="text-xs font-semibold text-[var(--muted-foreground)]">对应 PyTorch 代码实现</div>
+          <pre id="insp-code" class="p-2.5 rounded-lg bg-[var(--background)] border border-[var(--border)] font-mono text-xs overflow-x-auto leading-relaxed"></pre>
+        </div>
+      </div>
+    </div>
+
+    <!-- Step-by-Step Formal Algorithm & Full Source Code Collapsible / Grid -->
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-2.5">
+        <h3 class="text-sm font-bold">形式化算法步骤拆解 (Step-by-Step Tensor Equations)</h3>
+        <ol id="algo-steps" class="space-y-2 text-xs list-decimal list-inside leading-relaxed"></ol>
+      </div>
+      <div class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-4 space-y-2.5">
+        <h3 class="text-sm font-bold">完整 PyTorch 参考源码 (`nn.Module`)</h3>
+        <pre id="full-source" class="p-3 rounded-lg bg-[var(--background)] border border-[var(--border)] font-mono text-xs overflow-x-auto max-h-96 overflow-y-auto leading-relaxed"></pre>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const ARCH_DATA = {"transformer.arch": {"title": "Modern Decoder Transformer Architecture (GQA + RoPE + SwiGLU)", "subtitle": "", "composite_equation": "Y = (RMSNorm( (B^(N) ∘ ⋯ ∘ B^(1))(W_E[x]; cos, sin) )) W_head ∈ ℝ^{B × L × V}", "symbols": {"B": "Batch size", "L": "Sequence len", "D": "Hidden dim", "H": "Query heads", "H_{kv}": "KV heads", "d_k": "Head dim (D/H)", "D_{ffn}": "SwiGLU dim", "V": "Vocab size"}, "algorithm_steps": ["1. Token Embedding: H^(0) = W_E[x] ∈ ℝ^{B × L × D},  x ∈ ℤ^{B × L}", "2. RoPE Tables: cos, sin = RotaryFreqs(L, d_k) ∈ ℝ^{1 × 1 × L × d_k}", "3. Pre-Norm GQA Sublayer: U^(l) = RMSNorm_attn(H^(l-1)) ∈ ℝ^{B × L × D}", "4. Q/K/V Projections: Q ∈ ℝ^{B×H×L×d_k},  K, V ∈ ℝ^{B×H_kv×L×d_k} → RepeatKV → ℝ^{B×H×L×d_k}", "5. Causal Attention & Residual: A^(l) = H^(l-1) + (Softmax(RoPE(Q)RoPE(K)^T / √d_k + M) V) W_O ∈ ℝ^{B × L × D}", "6. Pre-Norm SwiGLU & Residual: H^(l) = A^(l) + (SiLU(RMSNorm(A^(l)) W_gate) ⊙ (RMSNorm(A^(l)) W_up)) W_down ∈ ℝ^{B × L × D}", "7. Readout Logits: Y = RMSNorm_final(H^(N)) W_head ∈ ℝ^{B × L × V}"], "nodes": {"t_in": {"id": "t_in", "panel_title": "(a) Macro Backbone", "label": "Input Tokens x", "sublabel": "x \\in \\mathbb{Z}^{B \\times L}", "role": "io", "in_shape": "[B, L] (int64)", "out_shape": "[B, L] (int64)", "math_expr": "x \\in \\{0, \\dots, V-1\\}^{B \\times L}", "description": "", "code_snippet": "", "params_expr": "0 (parameter-free)"}, "t_emb": {"id": "t_emb", "panel_title": "(a) Macro Backbone", "label": "Token Embedding", "sublabel": "H^{(0)} = W_E[x]", "role": "embed", "in_shape": "[B, L]", "out_shape": "[B, L, D]", "math_expr": "H^{(0)}_{b,t,:} = (W_E)_{x_{b,t},:} \\in \\mathbb{R}^{B \\times L \\times D}", "description": "", "code_snippet": "h = self.tok_embeddings(tokens)", "params_expr": "V × D"}, "t_block": {"id": "t_block", "panel_title": "(a) Macro Backbone", "label": "Transformer Block", "sublabel": "H^{(\\ell)} = \\mathcal{B}^{(\\ell)}(H^{(\\ell-1)})", "role": "backbone", "in_shape": "[B, L, D]", "out_shape": "[B, L, D]", "math_expr": "H^{(N)} = (\\mathcal{B}^{(N)} \\circ \\cdots \\circ \\mathcal{B}^{(1)})(H^{(0)}; \\cos, \\sin)", "description": "", "code_snippet": "for layer in self.layers:\n    h = layer(h, cos, sin)", "params_expr": "N × (2D² + 2 D·H_kv·d_k + 3 D·D_ffn + 2D)"}, "t_fnorm": {"id": "t_fnorm", "panel_title": "(a) Macro Backbone", "label": "Final RMSNorm", "sublabel": "\\hat{H} = \\mathrm{RMSNorm}(H^{(N)})", "role": "norm", "in_shape": "[B, L, D]", "out_shape": "[B, L, D]", "math_expr": "\\hat{H} = \\frac{H^{(N)}}{\\sqrt{\\frac{1}{D}\\sum_i (H^{(N)}_i)^2 + \\epsilon}} \\odot \\gamma_f", "description": "", "code_snippet": "h = self.final_norm(h)", "params_expr": "D"}, "t_head": {"id": "t_head", "panel_title": "(a) Macro Backbone", "label": "LM Head", "sublabel": "Y = \\hat{H} W_{head}", "role": "linear", "in_shape": "[B, L, D]", "out_shape": "[B, L, V]", "math_expr": "Y = \\hat{H} W_{\\text{head}} \\in \\mathbb{R}^{B \\times L \\times V}", "description": "", "code_snippet": "return self.lm_head(h)", "params_expr": "D × V"}, "t_out": {"id": "t_out", "panel_title": "(a) Macro Backbone", "label": "Logits Y", "sublabel": "Y \\in \\mathbb{R}^{B \\times L \\times V}", "role": "io", "in_shape": "[B, L, V]", "out_shape": "[B, L, V]", "math_expr": "P(x_{t+1} \\mid x_{\\le t}) = \\mathrm{Softmax}(Y_{:, t, :})", "description": "", "code_snippet": "", "params_expr": "0 (parameter-free)"}, "b_in": {"id": "b_in", "panel_title": "(b) Pre-Norm Transformer Block", "label": "Input H^{(\\ell-1)}", "sublabel": "\\mathbb{R}^{B \\times L \\times D}", "role": "io", "in_shape": "[B, L, D]", "out_shape": "[B, L, D]", "math_expr": "\\mathbb{R}^{B \\times L \\times D}", "description": "", "code_snippet": "", "params_expr": "0 (parameter-free)"}, "b_norm1": {"id": "b_norm1", "panel_title": "(b) Pre-Norm Transformer Block", "label": "Attn RMSNorm", "sublabel": "", "role": "norm", "in_shape": "[B, L, D]", "out_shape": "[B, L, D]", "math_expr": "U^{(\\ell)} = \\mathrm{RMSNorm}(H^{(\\ell-1)}; \\gamma_{\\text{attn}})", "description": "", "code_snippet": "self.attn_norm(h)", "params_expr": "D"}, "b_gqa": {"id": "b_gqa", "panel_title": "(b) Pre-Norm Transformer Block", "label": "Grouped-Query Attn", "sublabel": "\\mathrm{GQA}(U^{(\\ell)}, \\cos, \\sin)", "role": "attention", "in_shape": "[B, L, D]", "out_shape": "[B, L, D]", "math_expr": "\\mathrm{GQA}(U^{(\\ell)}) = \\mathrm{Concat}(\\mathrm{head}_1, \\dots, \\mathrm{head}_H) W_O", "description": "", "code_snippet": "self.attn(self.attn_norm(h), cos, sin)", "params_expr": "2 D² + 2 D·H_kv·d_k"}, "b_add1": {"id": "b_add1", "panel_title": "(b) Pre-Norm Transformer Block", "label": "⊕", "sublabel": "", "role": "op", "in_shape": "[B, L, D] + [B, L, D]", "out_shape": "[B, L, D]", "math_expr": "A^{(\\ell)} = H^{(\\ell-1)} + \\mathrm{GQA}(\\mathrm{RMSNorm}(H^{(\\ell-1)}))", "description": "", "code_snippet": "h = h + self.attn(self.attn_norm(h), cos, sin)", "params_expr": "0 (parameter-free)"}, "b_norm2": {"id": "b_norm2", "panel_title": "(b) Pre-Norm Transformer Block", "label": "FFN RMSNorm", "sublabel": "", "role": "norm", "in_shape": "[B, L, D]", "out_shape": "[B, L, D]", "math_expr": "M^{(\\ell)} = \\mathrm{RMSNorm}(A^{(\\ell)}; \\gamma_{\\text{ffn}})", "description": "", "code_snippet": "self.ffn_norm(h)", "params_expr": "D"}, "b_gate": {"id": "b_gate", "panel_title": "(b) Pre-Norm Transformer Block", "label": "Gate + SiLU", "sublabel": "\\sigma(M W_{gate})", "role": "activation", "in_shape": "[B, L, D]", "out_shape": "[B, L, D_ffn]", "math_expr": "G = \\mathrm{SiLU}(M^{(\\ell)} W_{\\text{gate}})", "description": "", "code_snippet": "F.silu(self.gate_proj(x))", "params_expr": "D × D_ffn"}, "b_up": {"id": "b_up", "panel_title": "(b) Pre-Norm Transformer Block", "label": "Up Proj", "sublabel": "M W_{up}", "role": "linear", "in_shape": "[B, L, D]", "out_shape": "[B, L, D_ffn]", "math_expr": "P = M^{(\\ell)} W_{\\text{up}}", "description": "", "code_snippet": "self.up_proj(x)", "params_expr": "D × D_ffn"}, "b_mul": {"id": "b_mul", "panel_title": "(b) Pre-Norm Transformer Block", "label": "⊙", "sublabel": "", "role": "op", "in_shape": "[B, L, D_ffn] ⊙ [B, L, D_ffn]", "out_shape": "[B, L, D_ffn]", "math_expr": "Z = \\mathrm{SiLU}(M W_{\\text{gate}}) \\odot (M W_{\\text{up}})", "description": "", "code_snippet": "gated = F.silu(self.gate_proj(x)) * self.up_proj(x)", "params_expr": "0 (parameter-free)"}, "b_down": {"id": "b_down", "panel_title": "(b) Pre-Norm Transformer Block", "label": "Down Proj", "sublabel": "Z W_{down}", "role": "linear", "in_shape": "[B, L, D_ffn]", "out_shape": "[B, L, D]", "math_expr": "F^{(\\ell)} = Z W_{\\text{down}}", "description": "", "code_snippet": "self.down_proj(gated)", "params_expr": "D_ffn × D"}, "b_add2": {"id": "b_add2", "panel_title": "(b) Pre-Norm Transformer Block", "label": "⊕", "sublabel": "", "role": "op", "in_shape": "[B, L, D] + [B, L, D]", "out_shape": "[B, L, D]", "math_expr": "H^{(\\ell)} = A^{(\\ell)} + \\mathrm{SwiGLU}(\\mathrm{RMSNorm}(A^{(\\ell)}))", "description": "", "code_snippet": "h = h + self.ffn(self.ffn_norm(h))", "params_expr": "0 (parameter-free)"}, "b_out": {"id": "b_out", "panel_title": "(b) Pre-Norm Transformer Block", "label": "Output H^{(\\ell)}", "sublabel": "\\mathbb{R}^{B \\times L \\times D}", "role": "io", "in_shape": "[B, L, D]", "out_shape": "[B, L, D]", "math_expr": "\\mathbb{R}^{B \\times L \\times D}", "description": "", "code_snippet": "", "params_expr": "0 (parameter-free)"}, "g_in": {"id": "g_in", "panel_title": "(c) Grouped-Query Attention", "label": "Normalized U", "sublabel": "U \\in \\mathbb{R}^{B \\times L \\times D}", "role": "io", "in_shape": "[B, L, D]", "out_shape": "[B, L, D]", "math_expr": "U \\in \\mathbb{R}^{B \\times L \\times D}", "description": "", "code_snippet": "", "params_expr": "0 (parameter-free)"}, "g_q": {"id": "g_q", "panel_title": "(c) Grouped-Query Attention", "label": "Q Proj + View", "sublabel": "[B, H, L, d_k]", "role": "linear", "in_shape": "[B, L, D]", "out_shape": "[B, H, L, d_k]", "math_expr": "Q = \\mathrm{Transpose}_{1,2}(\\mathrm{View}(U W_Q))", "description": "", "code_snippet": "q = self.q_proj(x).view(bsz, seq_len, self.n_heads, self.head_dim).transpose(1, 2)", "params_expr": "D × (H · d_k)"}, "g_k": {"id": "g_k", "panel_title": "(c) Grouped-Query Attention", "label": "K Proj + View", "sublabel": "[B, H_{kv}, L, d_k]", "role": "linear", "in_shape": "[B, L, D]", "out_shape": "[B, H_kv, L, d_k]", "math_expr": "K = \\mathrm{Transpose}_{1,2}(\\mathrm{View}(U W_K))", "description": "", "code_snippet": "k = self.k_proj(x).view(bsz, seq_len, self.n_kv_heads, self.head_dim).transpose(1, 2)", "params_expr": "D × (H_kv · d_k)"}, "g_v": {"id": "g_v", "panel_title": "(c) Grouped-Query Attention", "label": "V Proj + View", "sublabel": "[B, H_{kv}, L, d_k]", "role": "linear", "in_shape": "[B, L, D]", "out_shape": "[B, H_kv, L, d_k]", "math_expr": "V = \\mathrm{Transpose}_{1,2}(\\mathrm{View}(U W_V))", "description": "", "code_snippet": "v = self.v_proj(x).view(bsz, seq_len, self.n_kv_heads, self.head_dim).transpose(1, 2)", "params_expr": "D × (H_kv · d_k)"}, "g_rope_q": {"id": "g_rope_q", "panel_title": "(c) Grouped-Query Attention", "label": "RoPE (cos, sin)", "sublabel": "", "role": "attention", "in_shape": "[B, H, L, d_k]", "out_shape": "[B, H, L, d_k]", "math_expr": "\\tilde{Q} = Q \\odot \\cos\\Theta + \\mathrm{RotHalf}(Q) \\odot \\sin\\Theta", "description": "", "code_snippet": "q_rot = (q * cos) + (rotate_half(q) * sin)", "params_expr": "0 (parameter-free)"}, "g_rope_k": {"id": "g_rope_k", "panel_title": "(c) Grouped-Query Attention", "label": "RoPE + RepeatKV", "sublabel": "", "role": "attention", "in_shape": "[B, H_kv, L, d_k]", "out_shape": "[B, H, L, d_k]", "math_expr": "\\tilde{K} = \\mathrm{Repeat}_{H / H_{kv}}(\\mathrm{RoPE}(K))", "description": "", "code_snippet": "k = k.repeat_interleave(self.n_rep, dim=1)", "params_expr": "0 (parameter-free)"}, "g_rep_v": {"id": "g_rep_v", "panel_title": "(c) Grouped-Query Attention", "label": "RepeatKV (× H/H_{kv})", "sublabel": "", "role": "memory", "in_shape": "[B, H_kv, L, d_k]", "out_shape": "[B, H, L, d_k]", "math_expr": "\\tilde{V} = \\mathrm{Repeat}_{H / H_{kv}}(V)", "description": "", "code_snippet": "v = v.repeat_interleave(self.n_rep, dim=1)", "params_expr": "0 (parameter-free)"}, "g_qk": {"id": "g_qk", "panel_title": "(c) Grouped-Query Attention", "label": "Scaled QK^T + Mask", "sublabel": "\\mathrm{Softmax}(\\tilde{Q}\\tilde{K}^T / \\sqrt{d_k} + M)", "role": "attention", "in_shape": "[B, H, L, d_k] × [B, H, d_k, L]", "out_shape": "[B, H, L, L]", "math_expr": "P = \\mathrm{Softmax}(\\tilde{Q}\\tilde{K}^\\top / \\sqrt{d_k} + M_{\\text{causal}})", "description": "", "code_snippet": "scores = (q @ k.transpose(-2, -1)) / math.sqrt(self.head_dim)\nattn_weights = F.softmax(scores.masked_fill(causal_mask, float('-inf')), dim=-1)", "params_expr": "0 (parameter-free)"}, "g_pv": {"id": "g_pv", "panel_title": "(c) Grouped-Query Attention", "label": "⊗", "sublabel": "", "role": "op", "in_shape": "[B, H, L, L] × [B, H, L, d_k]", "out_shape": "[B, H, L, d_k]", "math_expr": "O_{\\text{heads}} = P \\tilde{V}", "description": "", "code_snippet": "out = attn_weights @ v", "params_expr": "0 (parameter-free)"}, "g_outproj": {"id": "g_outproj", "panel_title": "(c) Grouped-Query Attention", "label": "Merge Heads & W_O", "sublabel": "[B, L, H\\cdot d_k] \\to [B, L, D]", "role": "linear", "in_shape": "[B, H, L, d_k]", "out_shape": "[B, L, D]", "math_expr": "O = \\mathrm{Reshape}(O_{\\text{heads}}^\\top) W_O", "description": "", "code_snippet": "out = out.transpose(1, 2).contiguous().view(bsz, seq_len, -1)\nreturn self.o_proj(out)", "params_expr": "(H · d_k) × D"}}, "default_node": "t_in", "source_code": "\"\"\"\nModern Decoder-Only Transformer (LLaMA-3 / Qwen Style) in PyTorch.\nIncludes RMSNorm, Rotary Position Embeddings (RoPE), Grouped-Query Attention (GQA),\nand SwiGLU Feed-Forward Networks.\n\"\"\"\n\nfrom __future__ import annotations\n\nimport math\nfrom typing import Optional, Tuple\n\nimport torch\nimport torch.nn as nn\nimport torch.nn.functional as F\n\n\nclass RMSNorm(nn.Module):\n    \"\"\"Root Mean Square Layer Normalization.\"\"\"\n\n    def __init__(self, dim: int, eps: float = 1e-6):\n        super().__init__()\n        self.eps = eps\n        self.weight = nn.Parameter(torch.ones(dim))\n\n    def forward(self, x: torch.Tensor) -> torch.Tensor:\n        rms = torch.rsqrt(x.pow(2).mean(dim=-1, keepdim=True) + self.eps)\n        return (x * rms) * self.weight\n\n\ndef precompute_rope_cos_sin(seq_len: int, head_dim: int, base: float = 10000.0, device: Optional[torch.device] = None) -> Tuple[torch.Tensor, torch.Tensor]:\n    \"\"\"Precompute Rotary Position Embedding (RoPE) cosine and sine tables.\"\"\"\n    half = head_dim // 2\n    inv_freq = 1.0 / (base ** (torch.arange(0, half, dtype=torch.float32, device=device) / half))\n    positions = torch.arange(seq_len, dtype=torch.float32, device=device)\n    angles = torch.outer(positions, inv_freq)  # [L, d_k/2]\n    emb = torch.cat([angles, angles], dim=-1)  # [L, d_k]\n    return emb.cos()[None, None, :, :], emb.sin()[None, None, :, :]  # [1, 1, L, d_k]\n\n\ndef rotate_half(x: torch.Tensor) -> torch.Tensor:\n    half = x.shape[-1] // 2\n    x1, x2 = x[..., :half], x[..., half:]\n    return torch.cat([-x2, x1], dim=-1)\n\n\ndef apply_rope(q: torch.Tensor, k: torch.Tensor, cos: torch.Tensor, sin: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor]:\n    q_rot = (q * cos) + (rotate_half(q) * sin)\n    k_rot = (k * cos) + (rotate_half(k) * sin)\n    return q_rot, k_rot\n\n\nclass GroupedQueryAttention(nn.Module):\n    \"\"\"Multi-Head / Grouped-Query Causal Self-Attention with RoPE.\"\"\"\n\n    def __init__(self, dim: int, n_heads: int, n_kv_heads: int):\n        super().__init__()\n        assert dim % n_heads == 0\n        assert n_heads % n_kv_heads == 0\n        self.n_heads = n_heads\n        self.n_kv_heads = n_kv_heads\n        self.n_rep = n_heads // n_kv_heads\n        self.head_dim = dim // n_heads\n\n        self.q_proj = nn.Linear(dim, n_heads * self.head_dim, bias=False)\n        self.k_proj = nn.Linear(dim, n_kv_heads * self.head_dim, bias=False)\n        self.v_proj = nn.Linear(dim, n_kv_heads * self.head_dim, bias=False)\n        self.o_proj = nn.Linear(n_heads * self.head_dim, dim, bias=False)\n\n    def forward(self, x: torch.Tensor, cos: torch.Tensor, sin: torch.Tensor) -> torch.Tensor:\n        bsz, seq_len, _ = x.shape\n        q = self.q_proj(x).view(bsz, seq_len, self.n_heads, self.head_dim).transpose(1, 2)\n        k = self.k_proj(x).view(bsz, seq_len, self.n_kv_heads, self.head_dim).transpose(1, 2)\n        v = self.v_proj(x).view(bsz, seq_len, self.n_kv_heads, self.head_dim).transpose(1, 2)\n\n        q, k = apply_rope(q, k, cos, sin)\n\n        if self.n_rep > 1:\n            k = k.repeat_interleave(self.n_rep, dim=1)\n            v = v.repeat_interleave(self.n_rep, dim=1)\n\n        scores = (q @ k.transpose(-2, -1)) / math.sqrt(self.head_dim)\n        causal_mask = torch.triu(torch.ones(seq_len, seq_len, device=x.device, dtype=torch.bool), diagonal=1)\n        scores = scores.masked_fill(causal_mask, float(\"-inf\"))\n        attn_weights = F.softmax(scores, dim=-1)\n\n        out = attn_weights @ v  # [B, H, L, d_k]\n        out = out.transpose(1, 2).contiguous().view(bsz, seq_len, -1)\n        return self.o_proj(out)\n\n\nclass SwiGLUFFN(nn.Module):\n    \"\"\"SwiGLU Gated Feed-Forward Network.\"\"\"\n\n    def __init__(self, dim: int, ffn_dim: int):\n        super().__init__()\n        self.gate_proj = nn.Linear(dim, ffn_dim, bias=False)\n        self.up_proj = nn.Linear(dim, ffn_dim, bias=False)\n        self.down_proj = nn.Linear(ffn_dim, dim, bias=False)\n\n    def forward(self, x: torch.Tensor) -> torch.Tensor:\n        gated = F.silu(self.gate_proj(x)) * self.up_proj(x)\n        return self.down_proj(gated)\n\n\nclass TransformerBlock(nn.Module):\n    \"\"\"Pre-Norm Decoder Transformer Block.\"\"\"\n\n    def __init__(self, dim: int, n_heads: int, n_kv_heads: int, ffn_dim: int):\n        super().__init__()\n        self.attn_norm = RMSNorm(dim)\n        self.attn = GroupedQueryAttention(dim, n_heads, n_kv_heads)\n        self.ffn_norm = RMSNorm(dim)\n        self.ffn = SwiGLUFFN(dim, ffn_dim)\n\n    def forward(self, h: torch.Tensor, cos: torch.Tensor, sin: torch.Tensor) -> torch.Tensor:\n        h = h + self.attn(self.attn_norm(h), cos, sin)\n        h = h + self.ffn(self.ffn_norm(h))\n        return h\n\n\nclass LlamaTransformer(nn.Module):\n    \"\"\"Full Autoregressive Decoder-Only Transformer Language Model.\"\"\"\n\n    def __init__(\n        self,\n        vocab_size: int = 1000,\n        dim: int = 64,\n        n_layers: int = 2,\n        n_heads: int = 4,\n        n_kv_heads: int = 2,\n        ffn_dim: int = 172,\n    ):\n        super().__init__()\n        self.dim = dim\n        self.head_dim = dim // n_heads\n        self.tok_embeddings = nn.Embedding(vocab_size, dim)\n        self.layers = nn.ModuleList([\n            TransformerBlock(dim, n_heads, n_kv_heads, ffn_dim)\n            for _ in range(n_layers)\n        ])\n        self.final_norm = RMSNorm(dim)\n        self.lm_head = nn.Linear(dim, vocab_size, bias=False)\n\n    def forward(self, tokens: torch.Tensor) -> torch.Tensor:\n        _, seq_len = tokens.shape\n        h = self.tok_embeddings(tokens)\n        cos, sin = precompute_rope_cos_sin(seq_len, self.head_dim, device=tokens.device)\n        for layer in self.layers:\n            h = layer(h, cos, sin)\n        h = self.final_norm(h)\n        return self.lm_head(h)\n"}, "mamba.arch": {"title": "Mamba Architecture: Selective State Space Model (S6)", "subtitle": "", "composite_equation": "Y = (RMSNorm( (M^(N) ∘ ⋯ ∘ M^(1))(W_E[x]) )) W_head ∈ ℝ^{B × L × V}", "symbols": {"B": "Batch size", "L": "Sequence len", "D": "Model dim", "E": "Expanded dim (2D)", "N": "SSM state dim", "R": "Δ rank (dt_rank)", "k": "Conv1D kernel", "V": "Vocab size"}, "algorithm_steps": ["1. Token Embedding: H^(0) = W_E[x] ∈ ℝ^{B × L × D}", "2. Pre-Norm & Dual Projection: [u | z] = RMSNorm(H^(l-1)) W_in ∈ ℝ^{B × L × 2E},  u, z ∈ ℝ^{B × L × E}", "3. Causal Conv1D Branch: x = SiLU(CausalDWConv1D_k(u)[:, :L, :]) ∈ ℝ^{B × L × E}", "4. Input-Dependent Selection: [δ_raw | B | C] = x W_x ∈ ℝ^{B × L × (R + 2N)},  Δ = Softplus(δ_raw W_Δ + b_Δ) ∈ ℝ^{B × L × E}", "5. ZOH Discretization: A = -exp(A_log) ∈ ℝ^{E × N},  A̅_t = exp(Δ_t ⊗ A),  B̅_t x_t = (Δ_t ⊗ B_t) ⊙ x_t ∈ ℝ^{B × E × N}", "6. State Scan & Skip: h_t = A̅_t ⊙ h_{t-1} + B̅_t x_t,  y_t = h_t C_t + d ⊙ x_t ∈ ℝ^{B × E}", "7. Multiplicative Gate & Residual: H^(l) = H^(l-1) + (y ⊙ SiLU(z)) W_out ∈ ℝ^{B × L × D}"], "nodes": {"m_in": {"id": "m_in", "panel_title": "(a) Macro Backbone", "label": "Input Tokens x", "sublabel": "x \\in \\mathbb{Z}^{B \\times L}", "role": "io", "in_shape": "[B, L] (int64)", "out_shape": "[B, L] (int64)", "math_expr": "x \\in \\mathbb{Z}^{B \\times L}", "description": "", "code_snippet": "", "params_expr": "0 (parameter-free)"}, "m_emb": {"id": "m_emb", "panel_title": "(a) Macro Backbone", "label": "Token Embedding", "sublabel": "H^{(0)} = W_E[x]", "role": "embed", "in_shape": "[B, L]", "out_shape": "[B, L, D]", "math_expr": "H^{(0)} = W_E[x] \\in \\mathbb{R}^{B \\times L \\times D}", "description": "", "code_snippet": "h = self.embedding(tokens)", "params_expr": "V × D"}, "m_layer": {"id": "m_layer", "panel_title": "(a) Macro Backbone", "label": "Mamba Layer", "sublabel": "H^{(\\ell)} = \\mathcal{M}^{(\\ell)}(H^{(\\ell-1)})", "role": "ssm", "in_shape": "[B, L, D]", "out_shape": "[B, L, D]", "math_expr": "H^{(N_{\\text{layers}})} = (\\mathcal{M}^{(N_{\\text{layers}})} \\circ \\cdots \\circ \\mathcal{M}^{(1)})(H^{(0)})", "description": "", "code_snippet": "for layer in self.layers:\n    h = layer(h)", "params_expr": "N_layers × (3 D·E + E·k + E(R+2N) + R·E + E·N + 2E)"}, "m_fnorm": {"id": "m_fnorm", "panel_title": "(a) Macro Backbone", "label": "Final RMSNorm", "sublabel": "\\hat{H} = \\mathrm{RMSNorm}(H^{(N)})", "role": "norm", "in_shape": "[B, L, D]", "out_shape": "[B, L, D]", "math_expr": "\\hat{H} = \\mathrm{RMSNorm}(H^{(N)}; \\gamma_f)", "description": "", "code_snippet": "h = self.norm_f(h)", "params_expr": "D"}, "m_head": {"id": "m_head", "panel_title": "(a) Macro Backbone", "label": "LM Head", "sublabel": "Y = \\hat{H} W_{head}", "role": "linear", "in_shape": "[B, L, D]", "out_shape": "[B, L, V]", "math_expr": "Y = \\hat{H} W_{\\text{head}} \\in \\mathbb{R}^{B \\times L \\times V}", "description": "", "code_snippet": "return self.lm_head(h)", "params_expr": "D × V"}, "m_out": {"id": "m_out", "panel_title": "(a) Macro Backbone", "label": "Logits Y", "sublabel": "Y \\in \\mathbb{R}^{B \\times L \\times V}", "role": "io", "in_shape": "[B, L, V]", "out_shape": "[B, L, V]", "math_expr": "Y \\in \\mathbb{R}^{B \\times L \\times V}", "description": "", "code_snippet": "", "params_expr": "0 (parameter-free)"}, "mb_in": {"id": "mb_in", "panel_title": "(b) Gated Mamba Block", "label": "Input H^{(\\ell-1)}", "sublabel": "\\mathbb{R}^{B \\times L \\times D}", "role": "io", "in_shape": "[B, L, D]", "out_shape": "[B, L, D]", "math_expr": "\\mathbb{R}^{B \\times L \\times D}", "description": "", "code_snippet": "", "params_expr": "0 (parameter-free)"}, "mb_norm": {"id": "mb_norm", "panel_title": "(b) Gated Mamba Block", "label": "Pre-RMSNorm", "sublabel": "", "role": "norm", "in_shape": "[B, L, D]", "out_shape": "[B, L, D]", "math_expr": "\\tilde{H} = \\mathrm{RMSNorm}(H^{(\\ell-1)})", "description": "", "code_snippet": "self.norm(h)", "params_expr": "D"}, "mb_inproj": {"id": "mb_inproj", "panel_title": "(b) Gated Mamba Block", "label": "In Proj + Chunk", "sublabel": "D \\to 2E \\implies (u, z)", "role": "linear", "in_shape": "[B, L, D]", "out_shape": "u:[B,L,E], z:[B,L,E]", "math_expr": "[u \\,\\|\\, z] = \\tilde{H} W_{\\text{in}} \\in \\mathbb{R}^{B \\times L \\times 2E}", "description": "", "code_snippet": "xz = self.in_proj(hidden)\nu, z = xz.chunk(2, dim=-1)", "params_expr": "D × 2E"}, "mb_conv": {"id": "mb_conv", "panel_title": "(b) Gated Mamba Block", "label": "Causal DW-Conv1D", "sublabel": "k=4, \\text{groups}=E", "role": "conv", "in_shape": "[B, L, E]", "out_shape": "[B, L, E]", "math_expr": "u_{\\text{conv}} = \\mathrm{Conv1D}_{k=4}(u^\\top)_{:, :, :L}^\\top", "description": "", "code_snippet": "u_conv = self.conv1d(u.transpose(1, 2))[:, :, :seq_len].transpose(1, 2)", "params_expr": "E × k + E"}, "mb_silu_x": {"id": "mb_silu_x", "panel_title": "(b) Gated Mamba Block", "label": "SiLU (σ)", "sublabel": "", "role": "activation", "in_shape": "[B, L, E]", "out_shape": "[B, L, E]", "math_expr": "x = \\mathrm{SiLU}(u_{\\text{conv}})", "description": "", "code_snippet": "x = F.silu(u_conv)", "params_expr": "0 (parameter-free)"}, "mb_ssm": {"id": "mb_ssm", "panel_title": "(b) Gated Mamba Block", "label": "Selective SSM (S6)", "sublabel": "y = \\mathrm{Scan}(x; \\Delta, B, C)", "role": "ssm", "in_shape": "[B, L, E]", "out_shape": "[B, L, E]", "math_expr": "y_t = \\sum_{n=1}^N h_{t,:,n} C_{t,n} + D_{\\text{skip}} \\odot x_t", "description": "", "code_snippet": "y = self.selective_scan(x, delta, A, B, C)", "params_expr": "E(R + 2N) + (R+1)E + E·N + E"}, "mb_silu_z": {"id": "mb_silu_z", "panel_title": "(b) Gated Mamba Block", "label": "Gate SiLU(z)", "sublabel": "", "role": "activation", "in_shape": "[B, L, E]", "out_shape": "[B, L, E]", "math_expr": "g = \\mathrm{SiLU}(z)", "description": "", "code_snippet": "F.silu(z)", "params_expr": "0 (parameter-free)"}, "mb_gate_mul": {"id": "mb_gate_mul", "panel_title": "(b) Gated Mamba Block", "label": "⊙", "sublabel": "", "role": "op", "in_shape": "[B, L, E] ⊙ [B, L, E]", "out_shape": "[B, L, E]", "math_expr": "y_{\\text{gated}} = y \\odot \\mathrm{SiLU}(z)", "description": "", "code_snippet": "gated = y * F.silu(z)", "params_expr": "0 (parameter-free)"}, "mb_outproj": {"id": "mb_outproj", "panel_title": "(b) Gated Mamba Block", "label": "Out Projection", "sublabel": "E \\to D", "role": "linear", "in_shape": "[B, L, E]", "out_shape": "[B, L, D]", "math_expr": "O = y_{\\text{gated}} W_{\\text{out}}", "description": "", "code_snippet": "self.out_proj(gated)", "params_expr": "E × D"}, "mb_add": {"id": "mb_add", "panel_title": "(b) Gated Mamba Block", "label": "⊕", "sublabel": "", "role": "op", "in_shape": "[B, L, D] + [B, L, D]", "out_shape": "[B, L, D]", "math_expr": "H^{(\\ell)} = H^{(\\ell-1)} + O", "description": "", "code_snippet": "return h + self.mixer(self.norm(h))", "params_expr": "0 (parameter-free)"}, "mb_out": {"id": "mb_out", "panel_title": "(b) Gated Mamba Block", "label": "Output H^{(\\ell)}", "sublabel": "\\mathbb{R}^{B \\times L \\times D}", "role": "io", "in_shape": "[B, L, D]", "out_shape": "[B, L, D]", "math_expr": "\\mathbb{R}^{B \\times L \\times D}", "description": "", "code_snippet": "", "params_expr": "0 (parameter-free)"}, "s_in": {"id": "s_in", "panel_title": "(c) Selective SSM (S6)", "label": "Activated x", "sublabel": "x \\in \\mathbb{R}^{B \\times L \\times E}", "role": "io", "in_shape": "[B, L, E]", "out_shape": "[B, L, E]", "math_expr": "x \\in \\mathbb{R}^{B \\times L \\times E}", "description": "", "code_snippet": "", "params_expr": "0 (parameter-free)"}, "s_xproj": {"id": "s_xproj", "panel_title": "(c) Selective SSM (S6)", "label": "Selection Proj W_x", "sublabel": "E \\to R + 2N \\implies (\\delta, B, C)", "role": "linear", "in_shape": "[B, L, E]", "out_shape": "δ:[B,L,R], B:[B,L,N], C:[B,L,N]", "math_expr": "[\\delta_{\\text{raw}} \\,\\|\\, B \\,\\|\\, C] = x W_x", "description": "", "code_snippet": "x_dbl = self.x_proj(x)\ndt_raw, B, C = torch.split(x_dbl, [self.dt_rank, self.d_state, self.d_state], dim=-1)", "params_expr": "E × (R + 2N)"}, "s_dt": {"id": "s_dt", "panel_title": "(c) Selective SSM (S6)", "label": "Step Size Δ_t", "sublabel": "\\mathrm{Softplus}(\\delta W_\\Delta + b_\\Delta)", "role": "activation", "in_shape": "[B, L, R]", "out_shape": "[B, L, E]", "math_expr": "\\Delta = \\log(1 + \\exp(\\delta_{\\text{raw}} W_\\Delta + b_\\Delta))", "description": "", "code_snippet": "delta = F.softplus(self.dt_proj(dt_raw))", "params_expr": "R × E + E"}, "s_A": {"id": "s_A", "panel_title": "(c) Selective SSM (S6)", "label": "HiPPO Matrix A", "sublabel": "A = -\\exp(A_{\\log}) \\in \\mathbb{R}^{E \\times N}", "role": "memory", "in_shape": "Param [E, N]", "out_shape": "[E, N]", "math_expr": "A_{e,n} = -\\exp((A_{\\log})_{e,n}) < 0", "description": "", "code_snippet": "A = -torch.exp(self.A_log.float())", "params_expr": "E × N"}, "s_disc": {"id": "s_disc", "panel_title": "(c) Selective SSM (S6)", "label": "ZOH Discretize", "sublabel": "\\overline{A}_t = \\exp(\\Delta_t \\otimes A),\\; \\overline{B}_t = \\Delta_t \\otimes B_t", "role": "ssm", "in_shape": "Δ:[B,L,E], A:[E,N], B:[B,L,N]", "out_shape": "A̅, B̅x ∈ [B, L, E, N]", "math_expr": "\\overline{A}_{b,t,e,n} = e^{\\Delta_{b,t,e} A_{e,n}}, \\; (\\overline{B}x)_{b,t,e,n} = \\Delta_{b,t,e} B_{b,t,n} x_{b,t,e}", "description": "", "code_snippet": "delta_A = torch.exp(torch.einsum('ble,en->blen', delta, A))\ndelta_B_x = torch.einsum('ble,bln,ble->blen', delta, B, x)", "params_expr": "0 (parameter-free)"}, "s_scan": {"id": "s_scan", "panel_title": "(c) Selective SSM (S6)", "label": "Selective State Scan", "sublabel": "h_t = \\overline{A}_t \\odot h_{t-1} + \\overline{B}_t x_t", "role": "ssm", "in_shape": "A̅, B̅x ∈ [B, L, E, N]", "out_shape": "h_t ∈ [B, E, N] → y_ssm ∈ [B, L, E]", "math_expr": "h_t = \\overline{A}_t \\odot h_{t-1} + \\overline{B}_t x_t, \\; y^{\\text{ssm}}_t = h_t C_t", "description": "", "code_snippet": "h = delta_A[:, t] * h + delta_B_x[:, t]\ny_t = torch.einsum('ben,bn->be', h, C[:, t])", "params_expr": "0 (parameter-free)"}, "s_skip": {"id": "s_skip", "panel_title": "(c) Selective SSM (S6)", "label": "⊕", "sublabel": "", "role": "op", "in_shape": "[B, L, E] + D_skip ⊙ [B, L, E]", "out_shape": "[B, L, E]", "math_expr": "y = y^{\\text{ssm}} + D_{\\text{skip}} \\odot x", "description": "", "code_snippet": "return y + x * self.D_skip", "params_expr": "E"}, "s_out": {"id": "s_out", "panel_title": "(c) Selective SSM (S6)", "label": "SSM Output y", "sublabel": "y \\in \\mathbb{R}^{B \\times L \\times E}", "role": "io", "in_shape": "[B, L, E]", "out_shape": "[B, L, E]", "math_expr": "y \\in \\mathbb{R}^{B \\times L \\times E}", "description": "", "code_snippet": "", "params_expr": "0 (parameter-free)"}}, "default_node": "m_in", "source_code": "\"\"\"\nMamba: Linear-Time Sequence Modeling with Selective State Spaces (Gu & Dao, 2023).\nReference pure-PyTorch implementation featuring dual-branch gating, causal 1D depthwise\nconvolution, input-dependent Selective SSM parameters (Δ, B, C), ZOH discretization,\nand recurrent state scan.\n\"\"\"\n\nfrom __future__ import annotations\n\nimport math\nimport torch\nimport torch.nn as nn\nimport torch.nn.functional as F\n\n\nclass RMSNorm(nn.Module):\n    def __init__(self, dim: int, eps: float = 1e-6):\n        super().__init__()\n        self.eps = eps\n        self.weight = nn.Parameter(torch.ones(dim))\n\n    def forward(self, x: torch.Tensor) -> torch.Tensor:\n        return x * torch.rsqrt(x.pow(2).mean(-1, keepdim=True) + self.eps) * self.weight\n\n\nclass MambaBlock(nn.Module):\n    \"\"\"Selective State Space Model (S6) Core Gated Block.\"\"\"\n\n    def __init__(\n        self,\n        dim: int,\n        d_state: int = 13,\n        d_conv: int = 4,\n        expand: int = 2,\n        dt_rank: int = 5,\n    ):\n        super().__init__()\n        self.dim = dim\n        self.d_state = d_state\n        self.d_conv = d_conv\n        self.d_inner = dim * expand\n        self.dt_rank = dt_rank\n\n        # Dual-branch input projection: D -> 2 * E (splits into u and gate z)\n        self.in_proj = nn.Linear(dim, self.d_inner * 2, bias=False)\n\n        # Causal 1D depthwise convolution along sequence length L\n        self.conv1d = nn.Conv1d(\n            in_channels=self.d_inner,\n            out_channels=self.d_inner,\n            kernel_size=d_conv,\n            groups=self.d_inner,\n            padding=d_conv - 1,\n            bias=True,\n        )\n\n        # Input-dependent selective projection: E -> dt_rank + 2 * N\n        self.x_proj = nn.Linear(self.d_inner, dt_rank + 2 * d_state, bias=False)\n        self.dt_proj = nn.Linear(dt_rank, self.d_inner, bias=True)\n\n        # Structured state matrix A initialized in log-space (HiPPO / S4D-Real)\n        A = torch.arange(1, d_state + 1, dtype=torch.float32).repeat(self.d_inner, 1)\n        self.A_log = nn.Parameter(torch.log(A))\n        self.D_skip = nn.Parameter(torch.ones(self.d_inner))\n\n        self.out_proj = nn.Linear(self.d_inner, dim, bias=False)\n\n    def selective_scan(\n        self,\n        x: torch.Tensor,\n        delta: torch.Tensor,\n        A: torch.Tensor,\n        B: torch.Tensor,\n        C: torch.Tensor,\n    ) -> torch.Tensor:\n        \"\"\"\n        Discretize continuous parameters (A, B) with step size Δ and run SSM scan:\n          A_bar_t = exp(Δ_t ⊗ A)                  ∈ ℝ^{B × E × N}\n          B_bar_t x_t = (Δ_t ⊗ B_t) ⊙ x_t        ∈ ℝ^{B × E × N}\n          h_t = A_bar_t ⊙ h_{t-1} + B_bar_t x_t  ∈ ℝ^{B × E × N}\n          y_t = (h_t · C_t) + D_skip ⊙ x_t       ∈ ℝ^{B × E}\n        \"\"\"\n        bsz, seq_len, d_inner = x.shape\n        d_state = A.shape[1]\n\n        delta_A = torch.exp(torch.einsum(\"ble,en->blen\", delta, A))\n        delta_B_x = torch.einsum(\"ble,bln,ble->blen\", delta, B, x)\n\n        h = torch.zeros(bsz, d_inner, d_state, device=x.device, dtype=x.dtype)\n        ys = []\n        for t in range(seq_len):\n            h = delta_A[:, t] * h + delta_B_x[:, t]\n            y_t = torch.einsum(\"ben,bn->be\", h, C[:, t])\n            ys.append(y_t)\n\n        y = torch.stack(ys, dim=1)  # [B, L, E]\n        return y + x * self.D_skip\n\n    def forward(self, hidden: torch.Tensor) -> torch.Tensor:\n        _, seq_len, _ = hidden.shape\n        xz = self.in_proj(hidden)  # [B, L, 2E]\n        u, z = xz.chunk(2, dim=-1)  # each [B, L, E]\n\n        # Causal depthwise Conv1d + SiLU\n        u_conv = self.conv1d(u.transpose(1, 2))[:, :, :seq_len].transpose(1, 2)\n        x = F.silu(u_conv)  # [B, L, E]\n\n        # Input-dependent SSM parameters (Selection Mechanism)\n        x_dbl = self.x_proj(x)  # [B, L, R + 2N]\n        dt_raw, B, C = torch.split(x_dbl, [self.dt_rank, self.d_state, self.d_state], dim=-1)\n        delta = F.softplus(self.dt_proj(dt_raw))  # [B, L, E]\n        A = -torch.exp(self.A_log.float())  # [E, N]\n\n        y = self.selective_scan(x, delta, A, B, C)  # [B, L, E]\n        gated = y * F.silu(z)  # [B, L, E]\n        return self.out_proj(gated)  # [B, L, D]\n\n\nclass ResidualMambaLayer(nn.Module):\n    \"\"\"Pre-Norm Residual Mamba Layer.\"\"\"\n\n    def __init__(self, dim: int, d_state: int = 13, d_conv: int = 4, expand: int = 2, dt_rank: int = 5):\n        super().__init__()\n        self.norm = RMSNorm(dim)\n        self.mixer = MambaBlock(dim=dim, d_state=d_state, d_conv=d_conv, expand=expand, dt_rank=dt_rank)\n\n    def forward(self, h: torch.Tensor) -> torch.Tensor:\n        return h + self.mixer(self.norm(h))\n\n\nclass MambaLM(nn.Module):\n    \"\"\"Full Mamba Language Model.\"\"\"\n\n    def __init__(\n        self,\n        vocab_size: int = 1000,\n        dim: int = 64,\n        n_layers: int = 2,\n        d_state: int = 13,\n        d_conv: int = 4,\n        expand: int = 2,\n        dt_rank: int = 5,\n    ):\n        super().__init__()\n        self.embedding = nn.Embedding(vocab_size, dim)\n        self.layers = nn.ModuleList([\n            ResidualMambaLayer(dim=dim, d_state=d_state, d_conv=d_conv, expand=expand, dt_rank=dt_rank)\n            for _ in range(n_layers)\n        ])\n        self.norm_f = RMSNorm(dim)\n        self.lm_head = nn.Linear(dim, vocab_size, bias=False)\n\n    def forward(self, tokens: torch.Tensor) -> torch.Tensor:\n        h = self.embedding(tokens)\n        for layer in self.layers:\n            h = layer(h)\n        h = self.norm_f(h)\n        return self.lm_head(h)\n"}};
+    let currentModel = Object.keys(ARCH_DATA)[0];
+
+    function selectNode(modelKey, nodeId) {
+      const m = ARCH_DATA[modelKey];
+      if (!m || !m.nodes[nodeId]) return;
+      const n = m.nodes[nodeId];
+
+      document.querySelectorAll(`.arch-hit-node[data-model="${modelKey}"]`).forEach(el => {
+        el.classList.toggle('selected-node', el.getAttribute('data-node') === nodeId);
+      });
+
+      document.getElementById('insp-panel').textContent = n.panel_title;
+      document.getElementById('insp-label').textContent = n.label;
+      document.getElementById('insp-role').textContent = n.role;
+      document.getElementById('insp-in').textContent = n.in_shape || '—';
+      document.getElementById('insp-out').textContent = n.out_shape || '—';
+      document.getElementById('insp-math').textContent = n.math_expr || '—';
+      document.getElementById('insp-params').textContent = n.params_expr || '—';
+
+      const descWrap = document.getElementById('insp-desc-wrap');
+      if (n.description) {
+        descWrap.classList.remove('hidden');
+        document.getElementById('insp-desc').textContent = n.description;
+      } else {
+        descWrap.classList.add('hidden');
+      }
+
+      const codeWrap = document.getElementById('insp-code-wrap');
+      if (n.code_snippet) {
+        codeWrap.classList.remove('hidden');
+        document.getElementById('insp-code').textContent = n.code_snippet;
+      } else {
+        codeWrap.classList.add('hidden');
+      }
+    }
+
+    function selectModel(modelKey) {
+      currentModel = modelKey;
+      const m = ARCH_DATA[modelKey];
+      if (!m) return;
+
+      document.querySelectorAll('[data-model-tab]').forEach(btn => {
+        const active = btn.getAttribute('data-model-tab') === modelKey;
+        btn.className = 'px-3.5 py-1.5 rounded-md text-xs transition whitespace-nowrap ' + (
+          active
+            ? 'bg-[var(--primary)] text-[var(--primary-foreground)] font-semibold'
+            : 'bg-[var(--card)] text-[var(--muted-foreground)] hover:text-[var(--foreground)] border border-[var(--border)]'
+        );
+      });
+
+      document.querySelectorAll('.arch-svg-pane').forEach(pane => {
+        pane.classList.toggle('hidden', pane.id !== `svg-wrap-${modelKey}`);
+      });
+
+      document.getElementById('hdr-title').textContent = m.title + (m.subtitle ? ` — ${m.subtitle}` : '');
+      document.getElementById('hdr-equation').textContent = m.composite_equation || m.title;
+
+      const symWrap = document.getElementById('hdr-symbols');
+      symWrap.innerHTML = '';
+      Object.entries(m.symbols || {}).forEach(([k, v]) => {
+        const pill = document.createElement('span');
+        pill.className = 'px-2 py-0.5 rounded bg-[var(--background)] border border-[var(--border)] font-mono';
+        pill.textContent = `${k}: ${v}`;
+        symWrap.appendChild(pill);
+      });
+
+      const stepsEl = document.getElementById('algo-steps');
+      stepsEl.innerHTML = '';
+      (m.algorithm_steps || []).forEach(st => {
+        const li = document.createElement('li');
+        li.className = 'p-2 rounded bg-[var(--background)] border border-[var(--border)] font-mono text-xs';
+        li.textContent = st;
+        stepsEl.appendChild(li);
+      });
+
+      document.getElementById('full-source').textContent = m.source_code || '# No PyTorch source attached';
+
+      if (m.default_node) {
+        selectNode(modelKey, m.default_node);
+      }
+    }
+
+    document.querySelectorAll('.arch-hit-node').forEach(rect => {
+      rect.addEventListener('click', () => {
+        selectNode(rect.getAttribute('data-model'), rect.getAttribute('data-node'));
+      });
+    });
+
+    selectModel(currentModel);
+  </script>
+</body>
+</html>
